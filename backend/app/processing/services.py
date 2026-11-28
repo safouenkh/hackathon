@@ -49,8 +49,10 @@ def _contact(c: Connection, onto: Ontologie) -> ContactAfi:
 
 
 def services_par_code(c: Connection, onto: Ontologie) -> dict[str, ServiceAfi]:
+    points = repo_assistant.points_a_verifier_par_service(c)
     return {s["code"]: ServiceAfi(id=s["code"], nom=s["nom"], besoin=s["besoin"],
-                                  fiches=list(onto.service(s["code"]).fiches))
+                                  fiches=list(onto.service(s["code"]).fiches),
+                                  points_a_verifier=points.get(s["code"], 0))
             for s in repo_assistant.services(c)}
 
 
@@ -116,6 +118,11 @@ def services_afi(entree: ServicesAfiEntree, conn: Connection | None = None) -> S
         candidats.sort(key=lambda x: (-x.score, ordre.index(x.service.id)))
         if not candidats:
             avert.append(Avertissement(code=C.besoin_non_reconnu))
+        elif len(candidats) == 1:
+            avert.append(Avertissement(code=C.service_identifie, detail=candidats[0].service.id))
+    a_verifier = [f"{s.id}={s.points_a_verifier}" for s in services.values() if s.points_a_verifier]
+    if a_verifier:
+        avert.append(Avertissement(code=C.point_a_verifier, detail=", ".join(a_verifier)))
     choix = [x.service for x in candidats] or list(services.values())
     return SortieOutil[ServicesAfiDonnees](
         outil="services_afi",
@@ -163,9 +170,13 @@ def _contient(texte: str, libelles: tuple[str, ...]) -> bool:
 
 
 def _lieu_depot(racines: list[ElementDemarche], onto: Ontologie) -> list[str]:
-    """Phrases qui disent où déposer ; une ligne « à vérifier » n'est jamais donnée comme lieu."""
-    return [e.texte for e in _tous([r for r in racines if r.type not in ("frais", "lien")])
-            if not e.a_verifier and _contient(e.texte, onto.lieu_depot)]
+    """Phrases qui disent où déposer, dans l'ordre : d'abord les lieux saisis par l'admin (type `depot`), puis les
+    phrases de la fiche qui en parlent. Une ligne « à vérifier » n'est jamais donnée comme lieu."""
+    saisis = [e.texte for e in sorted((r for r in racines if r.type == "depot"), key=lambda e: e.ordre)
+              if not e.a_verifier]
+    fiche = [e.texte for e in _tous([r for r in racines if r.type not in ("frais", "lien", "depot")])
+             if not e.a_verifier and _contient(e.texte, onto.lieu_depot)]
+    return list(dict.fromkeys(saisis + fiche))
 
 
 def _chiffre(e: ElementDemarche) -> bool:

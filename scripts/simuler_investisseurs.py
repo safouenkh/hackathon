@@ -28,7 +28,7 @@ from pathlib import Path
 RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE / "backend"))
 
-from app.banc.gemini import creer_banc  # noqa: E402
+from app.banc.gemini import creer_banc, moteur_pret  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.langue import client as langue  # noqa: E402
 
@@ -192,12 +192,14 @@ def evaluer(q: dict, reponse: str, appels: list, controle: dict, duree: float, m
         if q["ecriture"] and _ecriture(reponse) != q["ecriture"]:
             defauts.append(f"écriture de la réponse : {_ecriture(reponse)} au lieu de {q['ecriture']} (BF3)")
         if q["langue"] in ("fr", "en", "de", "tr"):
+            sans_balises = re.sub(r"\[\[[^\]]*\]\]", " ", reponse)
             try:
-                code = langue.detecter(re.sub(r"\[\[[^\]]*\]\]", " ", reponse)).code
-                if code != q["langue"]:
-                    defauts.append(f"langue de la réponse détectée : {code} au lieu de {q['langue']} (BF3)")
+                code = langue.detecter(sans_balises).code
             except langue.ServiceLangueIndisponible:
-                pass
+                # Jamais sauté en silence (28/11 : 84 réponses en français passées inaperçues) : détection de secours
+                code = langue.langue_latine(sans_balises)
+            if code != q["langue"]:
+                defauts.append(f"langue de la réponse détectée : {code} au lieu de {q['langue']} (BF3)")
     if q.get("contient") and q["contient"] not in reponse:
         defauts.append(f"la réponse ne contient pas « {q['contient']} »")
     if not controle.get("ok", True):
@@ -223,8 +225,8 @@ def main() -> int:
     p.add_argument("--maximum", type=int, help="avec --data2 : seulement les N premières questions")
     a = p.parse_args()
     s = get_settings()
-    if not s.gemini_api_key.get_secret_value():
-        print("GEMINI_API_KEY vide.", file=sys.stderr)
+    if moteur_pret(s):
+        print(f"Moteur du banc non prêt : {moteur_pret(s)} (voir LLM_MOTEUR dans .env).", file=sys.stderr)
         return 1
     banc = creer_banc(s, journal=lambda _l: None)
     source = charger_data2(a.data2, a.maximum) if a.data2 else SCENARIOS

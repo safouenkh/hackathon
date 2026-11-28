@@ -17,17 +17,39 @@ _JOINTURES = """
     JOIN assistant.documents d ON d.id = dv.document_id
     JOIN assistant.sources so ON so.id = d.source_id
 """
-TYPES_INDEXES = ("cahier_charges", "page_organisme", "fiche_sicad", "fiche_afi")
+_DOCUMENTS_DES_OUTILS = """
+    SELECT DISTINCT dc.document_id FROM assistant.document_categories dc
+    JOIN assistant.categories k ON k.id = dc.categorie_id
+    JOIN assistant.documents d ON d.id = dc.document_id AND d.actif
+    WHERE k.actif AND k.outils && CAST(:outils AS text[])
+    ORDER BY dc.document_id LIMIT :n
+"""
 
 
-def passages_a_indexer(conn: Connection, types: tuple[str, ...] = TYPES_INDEXES, limite: int = 20_000) -> list[dict]:
-    """Passages de la version la plus RÉCENTE (date de collecte, puis id) de chaque document des types demandés."""
+def documents_des_outils(conn: Connection, outils: list[str], limite: int = 5000) -> list[int]:
+    """Documents que ces outils peuvent lire : documents actifs des catégories actives qui les citent (choix de
+    l'admin). Un document désactivé n'est plus lu, même si ses passages restent dans Qdrant."""
+    return [r[0] for r in conn.execute(text(_DOCUMENTS_DES_OUTILS), {"outils": list(outils), "n": limite}).all()]
+
+
+def passages_a_indexer(conn: Connection, limite: int = 20_000) -> list[dict]:
+    """Passages de la version la plus RÉCENTE (date de collecte, puis id) de chaque document lu par un outil
+    de recherche (catégorie active dont `outils` n'est pas vide)."""
     rows = conn.execute(text(
         f"SELECT {_COLONNES} {_JOINTURES} "
-        "WHERE d.type = ANY(CAST(:types AS text[])) "
+        "WHERE d.actif AND d.id IN (SELECT dc.document_id FROM assistant.document_categories dc "
+        "               JOIN assistant.categories k ON k.id = dc.categorie_id "
+        "               WHERE k.actif AND cardinality(k.outils) > 0) "
         "  AND dv.id = (SELECT v2.id FROM assistant.document_versions v2 WHERE v2.document_id = d.id "
         "               ORDER BY v2.retrieved_at DESC NULLS LAST, v2.id DESC LIMIT 1) "
-        "ORDER BY d.id, c.ordinal LIMIT :n"), {"types": list(types), "n": limite}).mappings().all()
+        "ORDER BY d.id, c.ordinal LIMIT :n"), {"n": limite}).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def passages_d_une_version(conn: Connection, version_id: int, limite: int = 20_000) -> list[dict]:
+    """Passages d'une version (pour indexer un seul document), mêmes colonnes que `passages_a_indexer`."""
+    rows = conn.execute(text(f"SELECT {_COLONNES} {_JOINTURES} WHERE c.version_id = :v ORDER BY c.ordinal LIMIT :n"),
+                        {"v": version_id, "n": limite}).mappings().all()
     return [dict(r) for r in rows]
 
 

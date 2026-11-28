@@ -61,6 +61,10 @@ def regles_zone(entree: ReglesZoneEntree, conn: Connection | None = None, *, cli
 
     # 2. Le cahier de la zone (graphe RDF, lien venu de afi.zone_documents)
     cahiers = graphe_zones.cahiers_de_zone(code, graphe)
+    if cahiers:    # seulement les cahiers d'une catégorie active reliée à cet outil (choix de l'admin)
+        with _connexion(conn) as c:
+            permis = set(repo_docs.documents_des_outils(c, ["regles_zone"]))
+        cahiers = [ch for ch in cahiers if ch.document_id in permis]
     if not cahiers:
         return _sortie(ReglesZoneDonnees(zone=zone, cahier=None),
                        [Avertissement(code=C.cahier_absent, zone_id=code)], prov, balises)

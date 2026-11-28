@@ -306,12 +306,23 @@
       attente.remove();
       if (!r.ok) {
         const code = corps && corps.detail && corps.detail.code;
-        ajouter("dalila", el("div", "bulle", code === "cle_gemini_absente"
-          ? "Clé Gemini absente : ajoute GEMINI_API_KEY dans .env puis redémarre l'API."
-          : "Erreur " + r.status + " : requête refusée."));
+        const messages = {
+          cle_gemini_absente: "Clé Gemini absente : ajoute GEMINI_API_KEY dans .env puis redémarre l'API.",
+          ollama_model_absent: "Modèle local absent : renseigne OLLAMA_MODEL dans .env puis redémarre l'API.",
+          moteur_inconnu: "LLM_MOTEUR doit valoir ollama ou gemini.",
+        };
+        ajouter("dalila", el("div", "bulle", messages[code] || ("Erreur " + r.status + " : requête refusée.")));
         return;
       }
       const m = ajouter("dalila", rendreMessage(corps.reponse));
+      if (corps.a_confirmer && corps.a_confirmer.length) {
+        const b = el("div", "controle");
+        b.appendChild(el("strong", "", "⚠ À confirmer auprès de l'AFI :"));
+        const ul = el("ul");
+        corps.a_confirmer.forEach((p) => { const li = el("li", "", p.texte + " — " + p.note); li.dir = "auto"; ul.appendChild(li); });
+        b.appendChild(ul);
+        m.appendChild(b);
+      }
       if (corps.sources && corps.sources.length) m.appendChild(rendreSources(corps.sources));
       m.appendChild(rendreControle(corps.controle));
       if (corps.donnees_masquees && corps.donnees_masquees.length) {
@@ -417,8 +428,9 @@
     $("exemples").appendChild(b);
   });
   fetch("/banc/info").then((r) => r.json()).then((i) => {
-    $("modele").textContent = i.modele + (i.repli && i.repli.length ? " · repli : " + i.repli.join(", ") : "")
-      + (i.cle_presente ? "" : " — clé absente");
+    $("modele").textContent = (i.moteur === "ollama" ? "local · " : "Gemini · ") + i.modele
+      + (i.repli && i.repli.length ? " · repli : " + i.repli.join(", ") : "")
+      + (i.pret ? "" : " — non configuré");
   }).catch(() => {});
 })();
 </script>

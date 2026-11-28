@@ -12,8 +12,9 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.banc.gemini import Banc, creer_banc
-from app.banc.sources import sources_du_tour
+from app.banc.gemini import Banc, creer_banc, moteur_pret
+from app.banc.sources import points_a_confirmer, sources_du_tour
+from app.admin import parametres as params
 from app.config import get_settings
 
 router = APIRouter(prefix="/banc", tags=["banc de test"], include_in_schema=False)
@@ -34,11 +35,17 @@ class Reset(BaseModel):
     session: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
 
+def vider_sessions() -> None:
+    """Après un changement de moteur par l'admin : les conversations repartent avec le nouveau moteur."""
+    with _verrou:
+        _sessions.clear()
+
+
 def _banc(session: str) -> Banc:
-    s = get_settings()
-    cle = s.gemini_api_key.get_secret_value()
-    if not cle:
-        raise HTTPException(status_code=503, detail={"code": "cle_gemini_absente"})
+    s = params.effectifs(get_settings())        # choix de l'admin par-dessus le .env
+    manque = moteur_pret(s)
+    if manque:
+        raise HTTPException(status_code=503, detail={"code": manque})
     with _verrou:
         if session in _sessions:
             _sessions.move_to_end(session)
@@ -58,9 +65,11 @@ def page() -> HTMLResponse:
 
 @router.get("/info")
 def info() -> dict:
-    s = get_settings()
-    return {"modele": s.gemini_model, "cle_presente": bool(s.gemini_api_key.get_secret_value()),
-            "repli": [m.strip() for m in s.gemini_fallback_models.split(",") if m.strip()],
+    s = params.effectifs(get_settings())
+    local = s.llm_moteur == "ollama"
+    return {"moteur": s.llm_moteur, "modele": s.ollama_model if local else s.gemini_model,
+            "pret": moteur_pret(s) is None, "cle_presente": bool(s.gemini_api_key.get_secret_value()),
+            "repli": [] if local else [m.strip() for m in s.gemini_fallback_models.split(",") if m.strip()],
             "delai_s": s.llm_timeout_seconds}
 
 
@@ -79,6 +88,7 @@ def message(m: Message) -> dict:
         "reponse": reponse,
         "appels": appels,
         "sources": sources_du_tour(appels),    # affichées par la page, jamais lues à voix haute
+        "a_confirmer": points_a_confirmer(appels),   # points « à vérifier » des outils, affichés par le code
         "controle": controle,
         "donnees_masquees": masquees,       # types de données personnelles retirées avant l'envoi au LLM
         "duree_s": round(duree, 1),

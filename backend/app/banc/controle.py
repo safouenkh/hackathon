@@ -6,6 +6,7 @@ ou bascule sur une réponse neutre.
 """
 from __future__ import annotations
 
+import json
 import re
 from difflib import SequenceMatcher
 from typing import Any
@@ -17,8 +18,10 @@ _PUCE_RE = re.compile(r"(?m)^\s*\d{1,2}[.)]\s")
 _DATE_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b")
 _CHIFFRES_ARABES = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _MODIFICATEURS = re.compile(
-    r"(?i)(plus de|moins de|environ|près de|au moins|approximativement|presque|quasiment|"
-    r"more than|less than|about|around|approximately|"
+    r"(?i)(plus de|moins de|environ|près de|proche de|autour de|aux alentours de|à peu près|au moins|"
+    r"approximativement|presque|quasiment|"
+    r"more than|less than|about|around|approximately|roughly|nearly|almost|"
+    r"etwa|ungefähr|rund|fast|mehr als|weniger als|yaklaşık|neredeyse|"
     r"أكثر من|أقل من|حوالي|تقريبا|تقريباً|barcha)\s+(\d[\d   .,]*)")
 
 
@@ -71,18 +74,53 @@ def valeurs_des_sources(*sources: Any) -> set[float]:
     return vals
 
 
+_MOT_ARABE_RE = re.compile(r"[؀-ۿ]+")
+
+
+def lettres_arabes_hors_outils(reponse: str, sorties_outils: list[dict]) -> list[str]:
+    """Mots en lettres arabes d'une réponse en arabizi, sauf ceux recopiés des outils (noms de lots, de zones)."""
+    t = BALISE_RE.sub(" ", reponse or "")
+    source = json.dumps(sorties_outils, ensure_ascii=False)
+    return [m for m in dict.fromkeys(_MOT_ARABE_RE.findall(t)) if m not in source]
+
+
+def motifs_anciens_regimes() -> list[str]:
+    """Motifs des régimes remplacés (assistant.regimes_juridiques) ; base injoignable : aucun (contrôle plus strict)."""
+    try:
+        from app.db import get_engine
+        from app.processing import regimes
+        with get_engine().connect() as c:
+            return [r.motif.pattern for r in regimes.anciens(c)]
+    except Exception:                       # noqa: BLE001 - sans motif, une mention n'excuse aucun chiffre ancien
+        return []
+
+
 def controler(reponse: str, sorties_outils: list[dict], balises_outils: set[str],
-              textes_autorises: list[str] = ()) -> dict[str, Any]:
-    """Résultat du contrôle : nombres non trouvés, chiffres modifiés, balises inventées."""
+              textes_autorises: list[str] = (), arabizi: bool = False,
+              valeurs_anciennes: set[float] = frozenset(), motifs_anciens: list[str] | None = None) -> dict[str, Any]:
+    """Résultat du contrôle : nombres non trouvés, chiffres modifiés, balises inventées ; pour une réponse
+    attendue en arabizi, mots en lettres arabes (DATA2, ar-TN-structured_sql-2) ; chiffres venus seulement de
+    l'ancien code (loi 93-120) sans que la réponse le dise (trou-27, 28/11).
+    `sorties_outils` ne contient pas les anciennes règles : leurs nombres sont dans `valeurs_anciennes`."""
     sources = valeurs_des_sources(sorties_outils, list(textes_autorises))
-    non_trouves = [n for n in nombres_du_texte(reponse) if not (_interpretations(n) & sources)]
+    nombres = nombres_du_texte(reponse)
+    if motifs_anciens is None:
+        motifs_anciens = motifs_anciens_regimes() if valeurs_anciennes else []
+    cite_l_ancien_code = any(re.search(m, reponse or "", re.I) for m in motifs_anciens)
+    anciens = [n for n in nombres if not (_interpretations(n) & sources) and _interpretations(n) & set(valeurs_anciennes)]
+    non_trouves = [n for n in nombres if not (_interpretations(n) & sources) and n not in anciens]
+    if cite_l_ancien_code:
+        anciens = []
     modifies = [f"{m.group(1)} {m.group(2).strip()}" for m in _MODIFICATEURS.finditer(reponse or "")]
     inventees = [b for b in BALISE_RE.findall(reponse or "") if b not in balises_outils]
+    arabes = lettres_arabes_hors_outils(reponse, sorties_outils) if arabizi else []
     return {
-        "ok": not (non_trouves or modifies or inventees),
+        "ok": not (non_trouves or modifies or inventees or arabes or anciens),
         "nombres_non_trouves": list(dict.fromkeys(non_trouves)),
         "chiffres_modifies": list(dict.fromkeys(modifies)),
         "balises_inventees": list(dict.fromkeys(inventees)),
+        "lettres_arabes": arabes,
+        "chiffres_ancien_regime": list(dict.fromkeys(anciens)),
     }
 
 
@@ -131,6 +169,14 @@ def message_correction(c: dict[str, Any]) -> str:
         defauts.append("approximations interdites : " + ", ".join(c["chiffres_modifies"][:5]))
     if c["balises_inventees"]:
         defauts.append("balises absentes des outils : " + ", ".join(court(b) for b in c["balises_inventees"][:5]))
+    if c.get("chiffres_ancien_regime"):
+        defauts.append("chiffres de l'ancien code d'incitation (loi 93-120, remplacé) présentés comme actuels : "
+                       + ", ".join(c["chiffres_ancien_regime"][:10])
+                       + " (donne la règle actuelle ; un chiffre ancien seulement pour un projet ancien, en écrivant "
+                         "« loi 93-120 » et que les règles ont changé)")
+    if c.get("lettres_arabes"):
+        defauts.append("lettres arabes dans une réponse en arabizi : " + ", ".join(c["lettres_arabes"][:10])
+                       + " (écris-les en arabizi : lettres latines et chiffres 3, 7, 9, 5, 2)")
     return ("Contrôle automatique de ta réponse précédente : " + " ; ".join(defauts) + ". Réécris-la en gardant la "
             "même langue. N'utilise que des valeurs et des balises fournies par les outils de cette conversation ; "
             "si une information manque (adresse ou téléphone de l'AFI, par exemple), appelle l'outil qui la donne "

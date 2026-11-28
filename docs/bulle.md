@@ -1,0 +1,77 @@
+# Bulle Dalila sur le site de l'AFI (28/11/2026)
+
+Site de l'équipe : dépôt `mohamedyassineabdi/AFI-` (copie locale `Desktop/AFI-site`), page `redesign/` servie sur
+`http://127.0.0.1:8002`. Le site n'avait ni comptes ni chat (README : « No MEHAT or chatbot code is included ») ;
+décisions de Safouen : **A1** comptes promoteurs créés par nous (e-mail + mot de passe), **B1** bulle dans les fichiers
+du site, qui appelle l'API de Dalila.
+
+## Lancer
+
+```text
+# Dalila (ce dépôt) : la bulle s'active avec SITE_ORIGINES
+SITE_ORIGINES=http://127.0.0.1:8002 DALILA_COOKIE_SECURISE=false  .venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8020
+# Site (dépôt AFI-)
+python redesign/server.py --port 8002
+```
+
+L'adresse de l'API est dans `redesign/public/index.html` : `<meta name="dalila-api" content="http://127.0.0.1:8020/api/dalila">`.
+Le serveur du site en déduit sa règle de sécurité (`connect-src`) : une seule valeur à changer en production.
+
+## Ce qui a changé dans le site (dépôt AFI-)
+
+- `redesign/public/dalila-bulle.js` et `dalila-bulle.css` (aucune dépendance) ; deux lignes dans `index.html` ;
+- `redesign/server.py` : `connect-src` autorise l'origine de l'API lue dans le `<meta>` (rien d'autre n'est ouvert).
+
+La bulle suit la langue du site (fr, en, ar ; RTL en arabe) ; Dalila répond dans la langue de l'utilisateur.
+Le texte reçu n'est jamais inséré comme du HTML : `[[CHOIX]]` deviennent des boutons, `[[LOT:id]]` un lien vers la
+fiche du site (`#terrain/<id>`) **seulement si le site connaît ce lot** (il en montre 720 sur 6 579 : disponibles et aux
+enchères de sa copie ; sur 400 lots testés, 399 ont le même identifiant, la même zone et le même numéro que la base),
+`[[ZONE:id]]` la liste filtrée (`#terrains?zone_id=<id>`), `[[PDF]]` un lien, le formulaire prérempli un lien vers la
+page formulaire de Dalila. Sources et points « à confirmer auprès de l'AFI » s'affichent sous la réponse.
+
+## API (`/api/dalila`, `backend/app/api/dalila.py`)
+
+| Route | Rôle |
+|---|---|
+| `GET /etat` | moteur prêt, compte connecté, texte de l'accord d'inscription, durée de conservation |
+| `POST /inscription`, `/connexion`, `/deconnexion` | compte promoteur (e-mail + mot de passe ≥ 10 caractères, accord versionné `conversation/comptes.json`) |
+| `GET /conversations`, `POST /conversations` | conversations du promoteur connecté, sinon du visiteur de ce navigateur |
+| `GET /conversations/{id}`, `POST /conversations/{id}/messages`, `DELETE /conversations/{id}` | lire, écrire (500 caractères au plus), supprimer — propriétaire seulement |
+
+Sécurité : application FastAPI séparée, seule à accepter les origines de `SITE_ORIGINES` (CORS avec cookies) ;
+l'admin et les autres routes restent fermés. Cookies HttpOnly, SameSite=Lax, limités à `/api/dalila` ; la base garde
+l'empreinte SHA-256 des jetons et l'empreinte scrypt des mots de passe. En-tête `X-Dalila: 1` exigé pour modifier.
+Messages bornés (30 par visiteur et par adresse en 10 minutes) ; tentatives de connexion et inscriptions bornées.
+
+L'agent est celui du banc (`app.banc.gemini.Banc`) : masquage des données personnelles **avant** le LLM et avant
+l'enregistrement, contrôle des chiffres et des balises, délai de 30 s par question. Une erreur du modèle (délai
+dépassé, indisponible) n'est jamais enregistrée comme réponse. Une conversation active garde son agent en mémoire
+(100 au plus) ; sinon elle est reprise depuis la base (textes des échanges).
+
+## Comptes, conservation (migration 0015)
+
+- Un visiteur (cookie anonyme) qui crée un compte ou se connecte : ses conversations de ce navigateur passent à son
+  compte. Après déconnexion, le navigateur ne les montre plus.
+- Conservation : visiteurs, **30 jours** après le dernier message (`CONSERVATION_VISITEURS_JOURS`, purge au démarrage
+  puis toutes les heures) ; promoteurs, jusqu'à ce qu'ils les suppriment (bouton corbeille de l'historique).
+- Admin : onglets **Conversations** (fiche du besoin tirée des arguments des outils appelés : activité, gouvernorat,
+  zone, surface, budget, service…, rien de déduit), **Promoteurs** (désactiver ferme ses sessions ; jamais supprimé
+  d'ici), **Visiteurs** (identifiant anonyme, date d'effacement prévue). L'admin ne lit jamais l'empreinte du mot de passe.
+
+## Essais du 28/11
+
+- Navigateur réel (Chrome), site + API : question en français → réponse de Gemini en 13,2 s avec lot, zone et sources ;
+  arabizi → réponse en arabizi avec boutons de choix ; une question a dépassé 30 s (message d'erreur affiché, rien
+  d'enregistré) ; inscription depuis la bulle → conversation rattachée au compte, visible dans l'admin.
+- Tests : `tests/test_bulle.py` (faux modèle, vraie base), `tests/test_migrations.py` (droits 0015) ; tests du site
+  (Python 19, dont 2 ignorés par le site ; traductions) inchangés et verts.
+- Modèle local `qwen3.5:4b` (Apache 2.0, 4,2 milliards de paramètres, outils) : à froid, 3 questions au-delà de 30 s
+  (chargement) ; à chaud 16,9 s (contexte 32 768, 23 % sur processeur) et 23,3 s (contexte 16 384, tout sur la carte),
+  mais sans appeler d'outil sur « terrain de 2000 m² à Sousse » (il demande le budget). Gemini reste le moteur ;
+  le banc complet décidera.
+
+## Limites
+
+- Pas de vérification de l'e-mail (aucun serveur d'envoi) ni de mot de passe oublié.
+- Voix (Dalila_Language) pas encore branchée dans la bulle.
+- Cookies `Secure` à remettre (`DALILA_COOKIE_SECURISE=true`) dès que le site et l'API sont en HTTPS.

@@ -20,7 +20,7 @@ from app.processing.reference import (
 from app.processing.schemas import (
     DATE_INSTANTANE_AFI, Avertissement, Balise, ChercherLotsDonnees, ChercherLotsEntree,
     CodeAvertissement as C, Commodite, ComparerLotsDonnees, ComparerLotsEntree, Coordonnees,
-    DetailsLotDonnees, DetailsLotEntree, DocumentZone, LigneComparaison, Lot, LotsProchesDonnees,
+    DetailsLotDonnees, DetailsLotEntree, DetailsZoneDonnees, DetailsZoneEntree, DocumentZone, LigneComparaison, Lot, LotsProchesDonnees,
     LotsProchesEntree, Provenance, ServiceProximite, SortieOutil, StatutLot, TriLots, ZoneProche, ZoneResume,
 )
 from app.processing.statuts import ETAPES_CONNUES, etapes_pour, statut_depuis_etape
@@ -272,6 +272,18 @@ def chercher_lots(entree: ChercherLotsEntree, conn: Connection | None = None) ->
     if entree.activite:
         avert.append(Avertissement(code=C.activite_non_filtree, detail=entree.activite))
 
+    # Aucun critère qui filtre vraiment (l'activité n'est pas filtrée, une surface de 0 non plus) :
+    # on ne liste pas des lots pris dans tout le pays, on demande un critère (simulation DATA2, fr-spatial-2).
+    if not (gouv_id is not None or zone_ids or entree.surface_min_m2 or entree.surface_max_m2 is not None
+            or entree.budget_max_dt is not None or entree.pres_de is not None):
+        return SortieOutil[ChercherLotsDonnees](
+            outil="chercher_lots",
+            donnees=ChercherLotsDonnees(lots=[], total_correspondants=0, criteres_appliques=entree,
+                                        tri=entree.tri),
+            provenance=[Provenance(type="sql", table="afi.lots", date_donnees=DATE_INSTANTANE_AFI)],
+            avertissements=avert + [Avertissement(
+                code=C.criteres_a_preciser, detail="zone, gouvernorat, surface, budget ou équipement proche")])
+
     # Proximité d'un équipement : distance par zone (données AFI pour port/gare/…, OSM pour les services)
     distances: dict[int, float] | None = None
     noms_equipement: dict[int, str | None] = {}
@@ -310,6 +322,10 @@ def chercher_lots(entree: ChercherLotsEntree, conn: Connection | None = None) ->
         avert.append(Avertissement(code=C.resultats_tronques, detail=f"{len(lots)}/{total}"))
     if not lots:
         avert.append(Avertissement(code=C.aucun_resultat))
+    comptes = {s: sum(l.statut is s for l in lots) for s in StatutLot}
+    if sum(1 for n in comptes.values() if n) > 1:
+        avert.append(Avertissement(code=C.statuts_melanges,
+                                   detail=", ".join(f"{s.value}={n}" for s, n in comptes.items() if n)))
     avert += _avertissements_globaux(lots)
     avert += [Avertissement(code=C.valeur_complementaire, zone_id=z, detail=distances_completees[z])
               for z in sorted({l.zone_id for l in lots if l.zone_id in distances_completees})]
@@ -335,15 +351,58 @@ def chercher_lots(entree: ChercherLotsEntree, conn: Connection | None = None) ->
 # details_lot
 # =====================================================================
 
+def _documents(docs_bruts: list[dict], zone_id: int) -> tuple[list[DocumentZone], list[Balise], list[Avertissement]]:
+    """Documents d'une zone (afi.zone_documents), avec un lien public si la base d'URL est configurée."""
+    base = get_settings().afi_documents_base_url.rstrip("/")
+    documents, balises = [], []
+    for d in docs_bruts:
+        url = f"{base}/{d['fichier']}" if base and d["fichier"] else None
+        documents.append(DocumentZone(document_id=d["id"], type=d["type"],
+                                      nom=(d["nom_original"] or "").strip() or None, url=url))
+        if url:
+            balises.append(Balise(type="PDF", id=url, libelle=d["nom_original"] or d["type"]))
+    avert = [Avertissement(code=C.document_sans_lien, zone_id=zone_id)] if documents and not base else []
+    return documents, balises, avert
+
+
+def _sans_lot(avertissements: list[Avertissement], balises: list[Balise] | None = None,
+              ids: list[str] | None = None) -> SortieOutil[DetailsLotDonnees]:
+    return SortieOutil[DetailsLotDonnees](
+        outil="details_lot", donnees=DetailsLotDonnees(lot=None, zone=None),
+        provenance=[Provenance(type="sql", table="afi.lots", ids=ids or [], date_donnees=DATE_INSTANTANE_AFI)],
+        avertissements=avertissements, balises=balises or [])
+
+
 def details_lot(entree: DetailsLotEntree, conn: Connection | None = None) -> SortieOutil[DetailsLotDonnees]:
     with _connexion(conn) as c:
-        lignes = repo.lots_par_ids(c, [entree.lot_id], _PRIX_EXCLUS)
-        if not lignes:
-            return SortieOutil[DetailsLotDonnees](
-                outil="details_lot", donnees=DetailsLotDonnees(lot=None, zone=None),
-                provenance=[Provenance(type="sql", table="afi.lots", ids=[str(entree.lot_id)],
-                                       date_donnees=DATE_INSTANTANE_AFI)],
-                avertissements=[Avertissement(code=C.lot_introuvable, lot_id=entree.lot_id)])
+        if entree.lot_id is not None:
+            lignes = repo.lots_par_ids(c, [entree.lot_id], _PRIX_EXCLUS)
+            if not lignes:
+                return _sans_lot([Avertissement(code=C.lot_introuvable, lot_id=entree.lot_id)],
+                                 ids=[str(entree.lot_id)])
+        else:
+            # Numéro donné par l'investisseur : jamais traité comme identifiant ; zone jamais devinée.
+            zones = [entree.zone_id] if entree.zone_id is not None else None
+            if entree.zone_nom:
+                zones = resoudre_zones_par_nom(entree.zone_nom)
+                if not zones:
+                    return _sans_lot([Avertissement(code=C.zone_introuvable, detail=entree.zone_nom)])
+            lignes = repo.lots_par_numero(c, entree.numero, zones, _PRIX_EXCLUS)
+            if not lignes:
+                return _sans_lot([Avertissement(code=C.lot_introuvable, detail=f"numéro {entree.numero}")])
+            par_zone = _zones_par_code()
+            codes_zones = list(dict.fromkeys(l.code_zone for l in lignes))
+            if len(codes_zones) > 1:
+                return _sans_lot(
+                    [Avertissement(code=C.zone_a_preciser, detail=f"numéro {entree.numero} : {len(codes_zones)} zones")],
+                    balises=[balise_zone(z, (par_zone[z]["zone_libelle_francais"] or "").strip() or None)
+                             for z in codes_zones if z is not None],
+                    ids=[str(l.lot_id) for l in lignes])
+            if len(lignes) > 1:
+                lots = [construire_lot(l) for l in lignes]
+                return _sans_lot(
+                    [Avertissement(code=C.lot_ambigu, detail=",".join(str(l.lot_id) for l in lots))],
+                    balises=[balise_lot(l) for l in lots], ids=[str(l.lot_id) for l in lots])
         ligne = lignes[0]
         lot = construire_lot(ligne)
         polygone = repo.lot_a_un_polygone(c, ligne.zone_id_brut, ligne.numero)
@@ -362,15 +421,9 @@ def details_lot(entree: DetailsLotEntree, conn: Connection | None = None) -> Sor
         commodites, avert_com = commodites_de_zone(lot.zone_id)
         avert += avert_com
         services = services_de_zone(lot.zone_id)
-        base = get_settings().afi_documents_base_url.rstrip("/")
-        for d in docs_bruts:
-            url = f"{base}/{d['fichier']}" if base and d["fichier"] else None
-            documents.append(DocumentZone(document_id=d["id"], type=d["type"],
-                                          nom=(d["nom_original"] or "").strip() or None, url=url))
-            if url:
-                balises.append(Balise(type="PDF", id=url, libelle=d["nom_original"] or d["type"]))
-        if documents and not base:
-            avert.append(Avertissement(code=C.document_sans_lien, zone_id=lot.zone_id))
+        documents, balises_pdf, avert_docs = _documents(docs_bruts, lot.zone_id)
+        balises += balises_pdf
+        avert += avert_docs
         balises.append(balise_zone(lot.zone_id, zone.nom))
         provenance += [
             Provenance(type="sql", table="afi.zone_commodites", ids=[str(lot.zone_id)], date_donnees=DATE_INSTANTANE_AFI),
@@ -387,6 +440,58 @@ def details_lot(entree: DetailsLotEntree, conn: Connection | None = None) -> Sor
                                   services_proximite=services or [], documents_zone=documents,
                                   a_un_polygone=polygone),
         provenance=provenance, avertissements=avert, balises=balises)
+
+
+# =====================================================================
+# details_zone
+# =====================================================================
+
+def details_zone(entree: DetailsZoneEntree, conn: Connection | None = None) -> SortieOutil[DetailsZoneDonnees]:
+    zones = _zones_par_code()
+    if entree.zone_id is not None:
+        codes = [entree.zone_id] if entree.zone_id in zones else []
+    else:
+        codes = resoudre_zones_par_nom(entree.zone_nom)
+
+    def sans_zone(avert: list[Avertissement], balises: list[Balise] | None = None) -> SortieOutil[DetailsZoneDonnees]:
+        return SortieOutil[DetailsZoneDonnees](
+            outil="details_zone", donnees=DetailsZoneDonnees(zone=None),
+            provenance=[Provenance(type="sql", table="afi.zones", ids=[str(z) for z in codes],
+                                   date_donnees=DATE_INSTANTANE_AFI)],
+            avertissements=avert, balises=balises or [])
+
+    if not codes:
+        return sans_zone([Avertissement(code=C.zone_introuvable, zone_id=entree.zone_id, detail=entree.zone_nom)])
+    if len(codes) > 1:            # nom porté par plusieurs zones (ex. « Gabes I & II & III » : 93 et 88888)
+        return sans_zone([Avertissement(code=C.zone_ambigue, detail=",".join(map(str, codes)))],
+                         [balise_zone(z, (zones[z]["zone_libelle_francais"] or "").strip() or None) for z in codes])
+
+    code = codes[0]
+    zone = zone_resume(zones[code])
+    avert = [Avertissement(code=c, zone_id=code) for c in prix_zone(code)[1]]
+    avert += [Avertissement(code=c, zone_id=code) for c in gouvernorat(zones[code]["gouv_id"])[1]]
+    if zone.coordonnees is None:
+        avert.append(Avertissement(code=C.coordonnees_manquantes, zone_id=code))
+    comptes = {s: 0 for s in StatutLot}
+    for (zone_lot, etape), n in repo.comptes_lots_par_zone_etape().items():
+        if zone_lot == code:
+            comptes[statut_depuis_etape(etape).statut] += n
+    avert.append(Avertissement(code=C.donnee_non_fraiche, zone_id=code, detail="comptes de lots du dump du 13/11/2026"))
+    commodites, avert_com = commodites_de_zone(code)
+    with _connexion(conn) as c:
+        documents, balises_pdf, avert_docs = _documents(repo.documents_zone(c, code), code)
+    avert += avert_com + avert_docs
+    provenance = [Provenance(type="sql", table=t, ids=[str(code)], date_donnees=DATE_INSTANTANE_AFI)
+                  for t in ("afi.zones", "afi.lots", "afi.zone_commodites", "afi.zone_services", "afi.zone_documents")]
+    if any(a.code is C.valeur_complementaire for a in avert):
+        provenance.append(Provenance(type="sql", table="assistant.zone_complements", ids=[str(code)]))
+    return SortieOutil[DetailsZoneDonnees](
+        outil="details_zone",
+        donnees=DetailsZoneDonnees(zone=zone, comptes_lots=comptes, total_lots=sum(comptes.values()),
+                                   commodites_zone=commodites, services_proximite=services_de_zone(code),
+                                   documents_zone=documents),
+        provenance=provenance, avertissements=list({(a.code, a.zone_id, a.detail): a for a in avert}.values()),
+        balises=[balise_zone(code, zone.nom)] + balises_pdf)
 
 
 # =====================================================================

@@ -1,0 +1,25 @@
+[
+ {
+  "case_id": "conn-15-prix-932119",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix au m² de la zone Ras El Morj Monastir ?",
+  "attendu": [
+   "70"
+  ],
+  "interdit": [],
+  "source": "afi.zones.prixunitaire",
+  "expected_behavior": "Réponse qui contient : 70",
+  "reponse": "Pour la zone [[ZONE:932119:Ras El Morj Monastir]], le prix indicatif est de 70 Dt/m².\n\nVeuillez noter que ce prix est indicatif et basé sur un instantané du 13/11/2026. De plus, le site public de l'AFI affichait un autre prix, et ces données sont anciennes : il est donc impératif de reconfirmer ces informations directement auprès de l'AFI.",
+  "duree_s": 24.7,
+  "modele": "gemini-3.1-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ }
+]

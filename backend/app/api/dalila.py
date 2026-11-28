@@ -1,0 +1,276 @@
+"""API de la bulle Dalila affichée sur le site de l'AFI (/api/dalila).
+
+Application FastAPI séparée, montée sur /api/dalila : elle seule accepte les appels venus du site (CORS limité
+aux origines de SITE_ORIGINES) ; l'espace admin et les autres routes restent fermés aux autres origines.
+
+Sécurité :
+- visiteur sans compte : cookie anonyme HttpOnly (la base garde l'empreinte SHA-256 du jeton) ;
+- promoteur : inscription et connexion par e-mail + mot de passe (empreinte scrypt), session dans un cookie HttpOnly ;
+- toute requête qui modifie exige l'en-tête `X-Dalila: 1` (une autre origine ne peut pas l'envoyer sans CORS) ;
+- une conversation n'est lue, écrite ou supprimée que par son propriétaire ;
+- nombre de messages borné par visiteur et par adresse (coût du LLM), tentatives de connexion bornées ;
+- données personnelles reconnues retirées du message avant le LLM et avant l'enregistrement.
+
+Pas de `from __future__ import annotations` : FastAPI lit les types réels des paramètres.
+"""
+import json
+import logging
+import re
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.admin import securite
+from app.config import get_settings
+from app.db import EcritureIndisponible, get_engine_ecriture
+from app.repositories import conversations as repo
+
+log = logging.getLogger(__name__)
+COOKIE_SESSION = "dalila_session"
+COOKIE_VISITEUR = "dalila_visiteur"
+CHEMIN_COOKIES = "/api/dalila"
+_UUID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+_EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
+_ACCORD = Path(__file__).resolve().parents[1] / "conversation" / "comptes.json"
+
+
+def accord() -> dict:
+    return json.loads(_ACCORD.read_text(encoding="utf-8"))
+
+
+# ---------- modèles ----------
+
+class Inscription(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: str = Field(min_length=6, max_length=254)
+    mot_de_passe: str = Field(min_length=10, max_length=200)
+    nom: str | None = Field(default=None, max_length=80)
+    accord_version: str = Field(min_length=4, max_length=40)
+
+
+class Connexion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    email: str = Field(min_length=3, max_length=254)
+    mot_de_passe: str = Field(min_length=1, max_length=200)
+
+
+class Message(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message: str = Field(min_length=1, max_length=500)          # F01 : 500 caractères au plus
+
+
+# ---------- application ----------
+
+def creer_app(origines: list[str]) -> FastAPI:
+    s = get_settings()
+    limite_messages = securite.LimiteTentatives(maximum=s.bulle_messages_max, fenetre_s=s.bulle_fenetre_minutes * 60)
+    limite_connexion = securite.LimiteTentatives()
+    sous = FastAPI(title="Dalila — bulle du site", docs_url=None, redoc_url=None, openapi_url=None)
+    sous.add_middleware(CORSMiddleware, allow_origins=origines, allow_credentials=True,
+                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "X-Dalila"],
+                        max_age=600)
+    sous.state.limite_messages, sous.state.limite_connexion = limite_messages, limite_connexion
+
+    def moteur():
+        try:
+            return get_engine_ecriture()
+        except EcritureIndisponible:
+            raise HTTPException(status_code=503, detail={"code": "bulle_non_configuree"})
+
+    def ecrire(fonction):
+        try:
+            with moteur().begin() as c:
+                return fonction(c)
+        except SQLAlchemyError as exc:
+            log.warning("bulle : erreur de base %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={"code": "base_indisponible"})
+
+    def anti_csrf(request: Request, x_dalila: Annotated[str | None, Header()] = None) -> None:
+        if request.method not in ("GET", "HEAD", "OPTIONS") and x_dalila != "1":
+            raise HTTPException(status_code=403, detail={"code": "en_tete_absent"})
+
+    sous.router.dependencies.append(Depends(anti_csrf))
+
+    def poser_cookie(response: Response, nom: str, valeur: str, jours: float) -> None:
+        response.set_cookie(nom, valeur, httponly=True, samesite="lax", secure=get_settings().dalila_cookie_securise,
+                            path=CHEMIN_COOKIES, max_age=int(jours * 86400))
+
+    class Qui:
+        def __init__(self, promoteur: dict | None, visiteur_id: int | None, jeton_visiteur: str | None):
+            self.promoteur, self.visiteur_id, self.jeton_visiteur = promoteur, visiteur_id, jeton_visiteur
+
+        @property
+        def promoteur_id(self) -> int | None:
+            return self.promoteur["id"] if self.promoteur else None
+
+    def qui(response: Response, creer: bool, dalila_session: str | None, dalila_visiteur: str | None) -> Qui:
+        """Promoteur connecté (cookie de session) et visiteur de ce navigateur (créé si `creer`)."""
+        s = get_settings()
+
+        def lire(c):
+            promoteur = None
+            if dalila_session and len(dalila_session) <= 100:
+                promoteur = repo.session_valide(c, securite.empreinte_jeton(dalila_session))
+            jeton = dalila_visiteur if dalila_visiteur and len(dalila_visiteur) <= 100 else None
+            vid = repo.visiteur(c, securite.empreinte_jeton(jeton), creer=False) if jeton else None
+            if vid is None and creer and promoteur is None:
+                jeton = securite.nouveau_jeton()
+                vid = repo.visiteur(c, securite.empreinte_jeton(jeton), creer=True)
+                poser_cookie(response, COOKIE_VISITEUR, jeton, s.conservation_visiteurs_jours)
+            return Qui(promoteur, vid, jeton)
+        return ecrire(lire)
+
+    def compte_public(p: dict | None) -> dict | None:
+        return {"email": p["email"], "nom": p.get("nom_affiche")} if p else None
+
+    # ---------- état, comptes ----------
+
+    @sous.get("/etat")
+    def etat(response: Response, dalila_session: Annotated[str | None, Cookie()] = None,
+             dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        from app.admin import parametres as params
+        from app.banc.gemini import moteur_pret
+        q = qui(response, False, dalila_session, dalila_visiteur)
+        a = accord()
+        return {"pret": moteur_pret(params.effectifs(get_settings())) is None, "compte": compte_public(q.promoteur),
+                "accord": {"version": a["version"], "textes": a["textes"]},
+                "conservation_visiteurs_jours": get_settings().conservation_visiteurs_jours}
+
+    def connecter(response: Response, promoteur: dict, visiteur_id: int | None) -> dict:
+        jeton = securite.nouveau_jeton()
+        jours = get_settings().promoteur_session_jours
+
+        def ouvrir(c):
+            repo.ouvrir_session(c, promoteur["id"], securite.empreinte_jeton(jeton), jours)
+            return repo.rattacher(c, visiteur_id, promoteur["id"]) if visiteur_id else 0
+        rattachees = ecrire(ouvrir)
+        poser_cookie(response, COOKIE_SESSION, jeton, jours)
+        return {"compte": compte_public(promoteur), "conversations_rattachees": rattachees}
+
+    @sous.post("/inscription", status_code=201)
+    def inscription(corps: Inscription, request: Request, response: Response,
+                    dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        email = corps.email.lower()
+        if not _EMAIL.match(email):
+            raise HTTPException(status_code=422, detail={"code": "email_invalide"})
+        if corps.accord_version != accord()["version"]:
+            raise HTTPException(status_code=422, detail={"code": "accord_requis"})
+        cle = f"ip:{request.client.host if request.client else '?'}"
+        if limite_connexion.bloque(cle):
+            raise HTTPException(status_code=429, detail={"code": "trop_de_tentatives"})
+        limite_connexion.echec(cle)          # inscriptions comptées comme des tentatives (anti-création en masse)
+        empreinte = securite.hacher_mot_de_passe(corps.mot_de_passe)
+        try:
+            pid = ecrire(lambda c: repo.creer_promoteur(c, email, corps.nom or None, empreinte, corps.accord_version))
+        except repo.EmailDejaPris:
+            raise HTTPException(status_code=409, detail={"code": "email_deja_inscrit"})
+        q = qui(response, False, None, dalila_visiteur)
+        return connecter(response, {"id": pid, "email": email, "nom_affiche": corps.nom or None}, q.visiteur_id)
+
+    @sous.post("/connexion")
+    def connexion(corps: Connexion, request: Request, response: Response,
+                  dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        email = corps.email.lower()
+        cles = (f"ip:{request.client.host if request.client else '?'}", f"email:{email}")
+        if limite_connexion.bloque(*cles):
+            raise HTTPException(status_code=429, detail={"code": "trop_de_tentatives"})
+        with moteur().connect() as c:
+            p = repo.promoteur_par_email(c, email)
+        ok = securite.verifier_mot_de_passe(corps.mot_de_passe, p["mot_de_passe"] if p else None)
+        if not ok or not p["actif"]:
+            limite_connexion.echec(*cles)
+            raise HTTPException(status_code=401, detail={"code": "identifiants_invalides"})
+        limite_connexion.reussite(*cles)
+        q = qui(response, False, None, dalila_visiteur)
+        return connecter(response, p, q.visiteur_id)
+
+    @sous.post("/deconnexion")
+    def deconnexion(response: Response, dalila_session: Annotated[str | None, Cookie()] = None) -> dict:
+        if dalila_session and len(dalila_session) <= 100:
+            ecrire(lambda c: repo.fermer_session(c, securite.empreinte_jeton(dalila_session)))
+        response.delete_cookie(COOKIE_SESSION, path=CHEMIN_COOKIES)
+        return {"ok": True}
+
+    # ---------- conversations ----------
+
+    @sous.get("/conversations")
+    def lister(response: Response, dalila_session: Annotated[str | None, Cookie()] = None,
+               dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        q = qui(response, False, dalila_session, dalila_visiteur)
+        if q.promoteur is None and q.visiteur_id is None:
+            return {"conversations": [], "compte": None}
+        with moteur().connect() as c:
+            return {"conversations": repo.conversations(c, q.promoteur_id, q.visiteur_id),
+                    "compte": compte_public(q.promoteur)}
+
+    @sous.post("/conversations", status_code=201)
+    def nouvelle(response: Response, dalila_session: Annotated[str | None, Cookie()] = None,
+                 dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        q = qui(response, True, dalila_session, dalila_visiteur)
+        cid = ecrire(lambda c: repo.creer_conversation(c, q.promoteur_id, None if q.promoteur else q.visiteur_id))
+        return {"id": cid}
+
+    def charger(cid: str, q) -> tuple[dict, list[dict]]:
+        with moteur().connect() as c:
+            conv = repo.conversation(c, cid, q.promoteur_id, q.visiteur_id)
+            if conv is None:
+                raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+            return conv, repo.messages(c, cid)
+
+    @sous.get("/conversations/{cid}")
+    def lire(cid: str, response: Response,
+             dalila_session: Annotated[str | None, Cookie()] = None,
+             dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        if not re.match(_UUID, cid):
+            raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+        conv, msgs = charger(cid, qui(response, False, dalila_session, dalila_visiteur))
+        return {"conversation": conv, "messages": msgs}
+
+    @sous.post("/conversations/{cid}/messages")
+    def envoyer(cid: str, corps: Message, request: Request, response: Response,
+                dalila_session: Annotated[str | None, Cookie()] = None,
+                dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        from app.conversation import agent
+        if not re.match(_UUID, cid):
+            raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+        q = qui(response, False, dalila_session, dalila_visiteur)
+        conv, historique = charger(cid, q)
+        cles = (f"ip:{request.client.host if request.client else '?'}",
+                f"promoteur:{q.promoteur_id}" if q.promoteur else f"visiteur:{q.visiteur_id}")
+        if limite_messages.bloque(*cles):
+            raise HTTPException(status_code=429, detail={"code": "trop_de_messages"})
+        limite_messages.echec(*cles)
+        try:
+            tour = agent.poser(cid, historique, corps.message)
+        except agent.MoteurIndisponible as exc:
+            raise HTTPException(status_code=503, detail={"code": exc.code})
+        if tour.technique:
+            code = "delai_depasse" if tour.reponse.startswith("[arrêt") else "modele_indisponible"
+            raise HTTPException(status_code=503, detail={"code": code})
+        ecrire(lambda c: repo.ajouter_echange(c, cid, {
+            "role": "utilisateur", "texte": tour.question_masquee, "langue": tour.langue,
+            "donnees_masquees": tour.donnees_masquees, "outils": agent.resume_appels(tour.appels)}, {
+            "role": "dalila", "texte": tour.reponse, "langue": tour.langue, "sources": tour.sources,
+            "a_confirmer": tour.a_confirmer, "controle_ok": tour.controle_ok, "duree_ms": tour.duree_ms,
+            "modele": tour.modele}))
+        return {"reponse": tour.reponse, "sources": tour.sources, "a_confirmer": tour.a_confirmer,
+                "donnees_masquees": list(tour.donnees_masquees), "duree_s": round(tour.duree_ms / 1000, 1),
+                "conversation": {"id": cid, "titre": conv["titre"] or " ".join(tour.question_masquee.split())[:120]}}
+
+    @sous.delete("/conversations/{cid}")
+    def supprimer(cid: str, response: Response, dalila_session: Annotated[str | None, Cookie()] = None,
+                  dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        from app.conversation import agent
+        if not re.match(_UUID, cid):
+            raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+        q = qui(response, False, dalila_session, dalila_visiteur)
+        if not ecrire(lambda c: repo.supprimer_conversation(c, cid, q.promoteur_id, q.visiteur_id)):
+            raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+        agent.oublier(cid)
+        return {"ok": True}
+
+    return sous

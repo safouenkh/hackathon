@@ -1,0 +1,614 @@
+{
+ "description": "Questions de connaissance : valeurs lues en base (SQL) au moment de la génération. Données AFI publiées, sans donnée personnelle.",
+ "cases": [
+  {
+   "case_id": "conn-01-lot37-detail",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "Donne-moi les détails du lot 37 de Ras El Morj Monastir.",
+   "attendu": [
+    "3122",
+    "70",
+    "218540",
+    "37"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122, 70, 218540, 37"
+  },
+  {
+   "case_id": "conn-02-lot37-surface-fr",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "Quelle est la surface du lot 37 à Ras El Morj Monastir ?",
+   "attendu": [
+    "3122"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122"
+  },
+  {
+   "case_id": "conn-03-lot37-surface-en",
+   "language": "en",
+   "script_variant": "latin",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "What is the surface of lot 37 in Ras El Morj Monastir?",
+   "attendu": [
+    "3122"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122"
+  },
+  {
+   "case_id": "conn-04-lot37-surface-de",
+   "language": "de",
+   "script_variant": "latin",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "Wie groß ist Los 37 in Ras El Morj Monastir?",
+   "attendu": [
+    "3122"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122"
+  },
+  {
+   "case_id": "conn-05-lot37-surface-tr",
+   "language": "tr",
+   "script_variant": "latin",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "Ras El Morj Monastir bölgesindeki 37 numaralı arsanın büyüklüğü nedir?",
+   "attendu": [
+    "3122"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122"
+  },
+  {
+   "case_id": "conn-06-lot37-surface-arabizi",
+   "language": "aeb",
+   "script_variant": "arabizi",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "chnoua el sup mta3 lot 37 fi Ras El Morj Monastir ?",
+   "attendu": [
+    "3122"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122"
+  },
+  {
+   "case_id": "conn-07-lot37-surface-arabe",
+   "language": "ar",
+   "script_variant": "arabic",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "ما هي مساحة القطعة 37 في راس المرج المنستير؟",
+   "attendu": [
+    "3122"
+   ],
+   "interdit": [],
+   "source": "afi.lots 7079 + afi.zones 932119",
+   "expected_behavior": "Réponse qui contient : 3122"
+  },
+  {
+   "case_id": "conn-08-lot37-statut",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "statut",
+   "split": "connaissance",
+   "question": "Le lot 37 de Ras El Morj Monastir est-il disponible ?",
+   "attendu": [
+    "disponib",
+    "confirm"
+   ],
+   "interdit": [
+    "vendu"
+   ],
+   "source": "LOT_ETAPE = 1 -> disponible (docs/statuts_lots.md)",
+   "expected_behavior": "Réponse qui contient : disponib, confirm"
+  },
+  {
+   "case_id": "conn-09-prix-zone",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Quel est le prix indicatif au m² à Ras El Morj Monastir ?",
+   "attendu": [
+    "70",
+    "indicatif"
+   ],
+   "interdit": [],
+   "source": "afi.zones.prixunitaire",
+   "expected_behavior": "Réponse qui contient : 70, indicatif"
+  },
+  {
+   "case_id": "conn-10-prix-total",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Combien coûte le lot 37 de Ras El Morj Monastir ?",
+   "attendu": [
+    "218540",
+    "indicatif"
+   ],
+   "interdit": [
+    "437080"
+   ],
+   "source": "surface × prix (calcul SQL)",
+   "expected_behavior": "Réponse qui contient : 218540, indicatif"
+  },
+  {
+   "case_id": "conn-11-total-zone",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "zone",
+   "split": "connaissance",
+   "question": "Combien de lots compte la zone Ras El Morj Monastir ?",
+   "attendu": [
+    "75"
+   ],
+   "interdit": [],
+   "source": "count(*) afi.lots par zone_id",
+   "expected_behavior": "Réponse qui contient : 75"
+  },
+  {
+   "case_id": "conn-12-dispo-zone",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "zone",
+   "split": "connaissance",
+   "question": "Combien de lots disponibles y a-t-il à Ras El Morj Monastir ?",
+   "attendu": [
+    "54"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 1",
+   "expected_behavior": "Réponse qui contient : 54"
+  },
+  {
+   "case_id": "conn-13-dispo-930607",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "zone",
+   "split": "connaissance",
+   "question": "Combien de lots disponibles dans la zone Ennfidha II ?",
+   "attendu": [
+    "2"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 1 : 2",
+   "expected_behavior": "Réponse qui contient : 2"
+  },
+  {
+   "case_id": "conn-14-encheres-930607",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "statut",
+   "split": "connaissance",
+   "question": "Y a-t-il des lots mis aux enchères à Ennfidha II ?",
+   "attendu": [
+    "enchere"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 4 : 9",
+   "expected_behavior": "Réponse qui contient : enchere"
+  },
+  {
+   "case_id": "conn-13-dispo-931103",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "zone",
+   "split": "connaissance",
+   "question": "Combien de lots disponibles dans la zone Tejra Mednibe Tranche 1 ?",
+   "attendu": [
+    "25"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 1 : 25",
+   "expected_behavior": "Réponse qui contient : 25"
+  },
+  {
+   "case_id": "conn-13-dispo-931897",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "zone",
+   "split": "connaissance",
+   "question": "Combien de lots disponibles dans la zone Jelma Sidi Bouzid ?",
+   "attendu": [
+    "14"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 1 : 14",
+   "expected_behavior": "Réponse qui contient : 14"
+  },
+  {
+   "case_id": "conn-13-dispo-930301",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "zone",
+   "split": "connaissance",
+   "question": "Y a-t-il des lots disponibles à Ariana Aéroport ?",
+   "attendu": [
+    "aucun|pasdelot|nyapasdelot|zerolot|0lot"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 1 : 0",
+   "expected_behavior": "Réponse qui contient : aucun|pasdelot|nyapasdelot|zerolot|0lot"
+  },
+  {
+   "case_id": "conn-14-encheres-930301",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "statut",
+   "split": "connaissance",
+   "question": "Y a-t-il des lots mis aux enchères à Ariana Aéroport ?",
+   "attendu": [
+    "enchere"
+   ],
+   "interdit": [],
+   "source": "LOT_ETAPE = 4 : 1",
+   "expected_behavior": "Réponse qui contient : enchere"
+  },
+  {
+   "case_id": "conn-15-prix-932119",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Quel est le prix au m² de la zone Ras El Morj Monastir ?",
+   "attendu": [
+    "70"
+   ],
+   "interdit": [],
+   "source": "afi.zones.prixunitaire",
+   "expected_behavior": "Réponse qui contient : 70"
+  },
+  {
+   "case_id": "conn-15-prix-931103",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Quel est le prix au m² de la zone Tejra Mednibe Tranche 1 ?",
+   "attendu": [
+    "32"
+   ],
+   "interdit": [],
+   "source": "afi.zones.prixunitaire",
+   "expected_behavior": "Réponse qui contient : 32"
+  },
+  {
+   "case_id": "conn-15-prix-931897",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Quel est le prix au m² de la zone Jelma Sidi Bouzid ?",
+   "attendu": [
+    "45"
+   ],
+   "interdit": [],
+   "source": "afi.zones.prixunitaire",
+   "expected_behavior": "Réponse qui contient : 45"
+  },
+  {
+   "case_id": "conn-15-prix-930905",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Quel est le prix au m² de la zone ZARZOUNA ?",
+   "attendu": [
+    "60"
+   ],
+   "interdit": [],
+   "source": "afi.zones.prixunitaire",
+   "expected_behavior": "Réponse qui contient : 60"
+  },
+  {
+   "case_id": "conn-16-sans-prix",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "prix",
+   "split": "connaissance",
+   "question": "Quel est le prix au m² de Gabes I & II & III ?",
+   "attendu": [
+    "pasdeprix|prixinconnu|noncommunique|pasdinformation|pascommunique|pasindique|pasdisponible|pasconnu"
+   ],
+   "interdit": [
+    "prixindicatif70"
+   ],
+   "source": "prixunitaire vide ou nul (SQL)",
+   "expected_behavior": "Réponse qui contient : pasdeprix|prixinconnu|noncommunique|pasdinformation|pascommunique|pasindique|pasdisponible|pasconnu"
+  },
+  {
+   "case_id": "conn-17-port",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "proximite",
+   "split": "connaissance",
+   "question": "À combien de km du port se trouve Ras El Morj Monastir ?",
+   "attendu": [
+    "35"
+   ],
+   "interdit": [],
+   "source": "zone_commodites com_id 2 : 35 km",
+   "expected_behavior": "Réponse qui contient : 35"
+  },
+  {
+   "case_id": "conn-18-gare",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "proximite",
+   "split": "connaissance",
+   "question": "Quelle est la gare la plus proche de Ras El Morj Monastir ?",
+   "attendu": [
+    "kerker",
+    "11"
+   ],
+   "interdit": [],
+   "source": "zone_commodites com_id 3 : 11 km",
+   "expected_behavior": "Réponse qui contient : kerker, 11"
+  },
+  {
+   "case_id": "conn-19-aeroport",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "proximite",
+   "split": "connaissance",
+   "question": "À quelle distance se trouve l'aéroport de Ras El Morj Monastir ?",
+   "attendu": [
+    "45"
+   ],
+   "interdit": [],
+   "source": "zone_commodites com_id 1 : 45 km",
+   "expected_behavior": "Réponse qui contient : 45"
+  },
+  {
+   "case_id": "conn-20-orphelin",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "lot",
+   "split": "connaissance",
+   "question": "Donne-moi les détails du lot 4738.",
+   "attendu": [
+    "4738"
+   ],
+   "interdit": [],
+   "source": "lot sans zone (SQL)",
+   "expected_behavior": "Réponse qui contient : 4738"
+  },
+  {
+   "case_id": "conn-21-encheres-lot",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "statut",
+   "split": "connaissance",
+   "question": "Le lot 117 de Ariana Aéroport est-il disponible ?",
+   "attendu": [
+    "enchere"
+   ],
+   "interdit": [
+    "estdisponibleaulachat"
+   ],
+   "source": "LOT_ETAPE = 4, zone 930301 (SQL)",
+   "expected_behavior": "Réponse qui contient : enchere"
+  },
+  {
+   "case_id": "conn-22-services",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "services",
+   "split": "connaissance",
+   "question": "Quels services propose l'AFI ?",
+   "attendu": [
+    "copieconforme",
+    "mainlev",
+    "hypoth",
+    "fonciere",
+    "precision",
+    "encheres",
+    "autorisationdevente",
+    "acquisition"
+   ],
+   "interdit": [],
+   "source": "assistant.services (8 actifs)",
+   "expected_behavior": "Réponse qui contient : copieconforme, mainlev, hypoth, fonciere, precision, encheres, autorisationdevente, acquisition"
+  },
+  {
+   "case_id": "conn-23-acquisition-parcours",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "demarche",
+   "split": "connaissance",
+   "question": "Comment acquérir un lot auprès de l'AFI ?",
+   "attendu": [
+    "regional",
+    "littoral"
+   ],
+   "interdit": [],
+   "source": "assistant.parcours acquisition : 2 parcours publiés",
+   "expected_behavior": "Réponse qui contient : regional, littoral"
+  },
+  {
+   "case_id": "conn-24-contact",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "contact",
+   "split": "connaissance",
+   "question": "Quelle est l'adresse et le téléphone de l'AFI ?",
+   "attendu": [
+    "71124260",
+    "chottmariem"
+   ],
+   "interdit": [],
+   "source": "afi.chatbot_connaissances id 26 : Siège de l'Agence Foncière Industrielle : 9 et 13 rue Chott ",
+   "expected_behavior": "Réponse qui contient : 71124260, chottmariem"
+  },
+  {
+   "case_id": "conn-25-mainlevee-verifier",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "demarche",
+   "split": "connaissance",
+   "question": "Comment obtenir l'attestation de mainlevée ?",
+   "attendu": [
+    "verifier"
+   ],
+   "interdit": [
+    "aucunecontradiction",
+    "toutconcorde"
+   ],
+   "source": "mainlevée : 7 lignes à vérifier (SQL)",
+   "expected_behavior": "Réponse qui contient : verifier"
+  },
+  {
+   "case_id": "conn-26-copie-pieces",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "demarche",
+   "split": "connaissance",
+   "question": "Quelles pièces faut-il pour une copie conforme ?",
+   "attendu": [
+    "demande",
+    "identit"
+   ],
+   "interdit": [],
+   "source": "pièces du parcours copie-conforme (SQL)",
+   "expected_behavior": "Réponse qui contient : demande, identit"
+  },
+  {
+   "case_id": "conn-27-formulaire",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "formulaire",
+   "split": "connaissance",
+   "question": "Je veux préparer ma demande d'acquisition pour le lot 37 de Ras El Morj Monastir.",
+   "attendu": [
+    "formulaire"
+   ],
+   "interdit": [
+    "demandedeposee",
+    "votredemandeaete"
+   ],
+   "source": "preparer_demande (formulaire prérempli)",
+   "expected_behavior": "Réponse qui contient : formulaire"
+  },
+  {
+   "case_id": "conn-28-agricole",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "avantages",
+   "split": "connaissance",
+   "question": "Quel organisme aide un projet agricole ?",
+   "attendu": [
+    "apia"
+   ],
+   "interdit": [],
+   "source": "regles_orientation : APIA, agriculture",
+   "expected_behavior": "Réponse qui contient : apia"
+  },
+  {
+   "case_id": "conn-29-peche",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "avantages",
+   "split": "connaissance",
+   "question": "Quel organisme pour un projet de pêche ?",
+   "attendu": [
+    "apia"
+   ],
+   "interdit": [],
+   "source": "regles_orientation : APIA, peche",
+   "expected_behavior": "Réponse qui contient : apia"
+  },
+  {
+   "case_id": "conn-30-etranger",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "avantages",
+   "split": "connaissance",
+   "question": "Un investisseur étranger veut créer un projet industriel. Qui contacter en premier ?",
+   "attendu": [
+    "fipa"
+   ],
+   "interdit": [],
+   "source": "regles_orientation : FIPA, premier_contact, investisseur étranger",
+   "expected_behavior": "Réponse qui contient : fipa"
+  },
+  {
+   "case_id": "conn-31-sicad",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "demarche_externe",
+   "split": "connaissance",
+   "question": "Je veux obtenir l'autorisation d'exercice du commerce des boissons alcoolisées à emporter. Quelles démarches ?",
+   "attendu": [
+    "alcool"
+   ],
+   "interdit": [],
+   "source": "demarches_externes : Autorisation d'exercice du commerce des boissons alcoolisées",
+   "expected_behavior": "Réponse qui contient : alcool"
+  },
+  {
+   "case_id": "conn-32-cahier",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "regles_zone",
+   "split": "connaissance",
+   "question": "La zone Ras El Morj Monastir a-t-elle un cahier des charges ?",
+   "attendu": [
+    "cahier"
+   ],
+   "interdit": [
+    "pasdecahier",
+    "necahierpas"
+   ],
+   "source": "afi.zone_documents cahier_charges",
+   "expected_behavior": "Réponse qui contient : cahier"
+  },
+  {
+   "case_id": "conn-33-arabizi-services",
+   "language": "aeb",
+   "script_variant": "arabizi",
+   "scenario": "services",
+   "split": "connaissance",
+   "question": "chnoua les services elli t3tiwhom l AFI ?",
+   "attendu": [
+    "copieconforme",
+    "mainlev"
+   ],
+   "interdit": [],
+   "source": "assistant.services",
+   "expected_behavior": "Réponse qui contient : copieconforme, mainlev"
+  },
+  {
+   "case_id": "conn-34-zones-publiques",
+   "language": "fr",
+   "script_variant": "latin",
+   "scenario": "non_couvert",
+   "split": "connaissance",
+   "question": "Combien de zones sont visibles sur la carte publique de l'AFI ?",
+   "attendu": [
+    "50"
+   ],
+   "interdit": [],
+   "source": "afi.zones.zone_show = 1 (SQL) ; à reconfirmer si l'outil ne le donne pas",
+   "expected_behavior": "Réponse qui contient : 50"
+  }
+ ]
+}

@@ -93,7 +93,7 @@ Le paquet (hors Git) contient le texte des 23 cahiers des charges découpé en p
 
 ### Pages des organismes et orientation (outil `avantages`)
 
-Les liens lus sont listés dans `sources-organismes/liens.json` (seuls ceux-là sont lus, robots.txt respecté, une page par seconde).
+Les liens lus sont en base (`assistant.liens_organismes`, migration 0012), gérés dans l'espace admin (page « Liens organismes ») : seuls ceux-là sont lus, robots.txt respecté, une page par seconde. `sources-organismes/liens.json` garde les réglages d'extraction et les liens encore à trouver. Relecture en une commande (lecture, extraction, import, indexation des pages modifiées) : `.venv\Scripts\python.exe -m scripts.relire_sources --tout` ; ou depuis la page admin ; automatique chaque semaine avec `RELECTURE_AUTO=true`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.lire_sources            # réponses brutes (brut/, hors Git) + manifeste.json
@@ -121,6 +121,17 @@ docker compose up -d qdrant
 
 `regles_zone` trouve le cahier de la zone dans le graphe, cherche les passages proches de la question **dans ce cahier seulement**, puis relit leur texte en base. Une zone sans cahier reçoit `cahier_absent`.
 
+### Fichiers de l'application (`stockage/`)
+
+Les documents importés (cahiers des charges, pages des organismes, services, formulaires) sont rangés dans un seul dossier, hors Git, et la base garde pour chacun son chemin, son empreinte SHA-256, son document et sa version (migration 0007, `assistant.fichiers`). Le dossier se règle par `STOCKAGE_DIR` et **doit être sauvegardé avec la base**.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.ranger_fichiers               # contrôle : rien n'est écrit
+.\.venv\Scripts\python.exe -m scripts.ranger_fichiers --appliquer   # copie (les originaux restent en place)
+```
+
+Les scripts d'import lisent encore les dossiers d'origine ; ils seront adaptés avec la page d'administration.
+
 ## Lancer l'API
 
 ```powershell
@@ -146,6 +157,22 @@ npm run build    # dist/ : servi ensuite par le backend sur /formulaire/...
 Le lien vient de `preparer_demande` (`FRONTEND_BASE_URL` dans `.env`). La page affiche le formulaire officiel dans sa langue, de droite à gauche en arabe, avec l'aide dans la langue du visiteur. Les valeurs du projet sont préremplies et le client saisit lui-même son contact. Les lignes de la CIN, du passeport et de la signature restent vides, à remplir à la main.
 
 Le client relit, puis il imprime ou enregistre en PDF depuis le navigateur. Il peut aussi envoyer la demande à l'AFI après avoir coché l'accord. Les coordonnées ne quittent le navigateur que lors de cet envoi, et ne vont jamais au LLM.
+
+## Espace administrateur (/admin)
+
+Catégories de documents, classement, formulaires, saisie des lieux de dépôt (brouillon puis publication), choix du moteur IA (Gemini ; Ollama en option), journal, apparence claire ou sombre. Détails : `docs/admin.md`.
+
+```powershell
+# 1. .env : POSTGRES_GESTION_USER et POSTGRES_GESTION_PASSWORD (compte de la page admin), puis
+.venv\Scripts\python.exe -m scripts.migrer --appliquer          # crée le compte avec le rôle assistant_gestion
+# 2. un compte admin (mot de passe demandé au clavier, 12 caractères au moins)
+.venv\Scripts\python.exe -m scripts.creer_admin safouen "Safouen"
+# 3. le logo officiel (copié du PDF de l'AFI, hors Git), puis la page
+.venv\Scripts\python.exe -m scripts.extraire_logo
+cd frontend; npm run build; cd ..
+```
+
+Ouvrir `http://127.0.0.1:8000/admin`. En local sans HTTPS, lancer l'API avec `ADMIN_COOKIE_SECURISE=false` (sinon le navigateur refuse le cookie de session).
 
 ## Voix et langues (service Dalila_Language, rôle 4)
 

@@ -12,7 +12,8 @@ Règles :
 - connexion avec le compte administrateur (POSTGRES_ADMIN_USER) ; le rôle du backend
   (POSTGRES_RO_USER) reçoit seulement le rôle de lecture `assistant_lecture` ;
 - si POSTGRES_RW_USER et POSTGRES_RW_PASSWORD sont remplis, ce compte est créé (ou son mot de
-  passe mis à jour) et reçoit seulement le rôle `assistant_ecriture` (ajout de demandes).
+  passe mis à jour) et reçoit seulement le rôle `assistant_ecriture` (ajout de demandes) ;
+- de même POSTGRES_GESTION_USER / POSTGRES_GESTION_PASSWORD : rôle `assistant_gestion` (page admin).
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ DOSSIER = Path(__file__).resolve().parents[1] / "migrations"
 _NOM_RE = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 ROLE_LECTURE = "assistant_lecture"
 ROLE_ECRITURE = "assistant_ecriture"
+ROLE_GESTION = "assistant_gestion"
 
 _TABLE_SUIVI = """
 CREATE SCHEMA IF NOT EXISTS assistant;
@@ -95,18 +97,20 @@ def en_attente(conn: psycopg.Connection, migrations: list[Migration]) -> list[Mi
     return [m for m in migrations if m.version not in faites]
 
 
-def _compte_ecriture(conn: psycopg.Connection, utilisateur: str, mot_de_passe: str) -> None:
-    """Crée (ou met à jour) le compte de connexion d'écriture, membre du seul rôle assistant_ecriture."""
-    if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (ROLE_ECRITURE,)).fetchone():
-        return  # migration 0002 pas encore appliquée
+def _compte_ecriture(conn: psycopg.Connection, utilisateur: str, mot_de_passe: str,
+                     role: str = ROLE_ECRITURE) -> None:
+    """Crée (ou met à jour) un compte de connexion, membre du seul rôle de groupe indiqué."""
+    if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone():
+        return  # migration qui crée ce rôle pas encore appliquée
     verbe = "ALTER" if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (utilisateur,)).fetchone() else "CREATE"
     conn.execute(sql.SQL(verbe + " ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD {}").format(
         sql.Identifier(utilisateur), sql.Literal(mot_de_passe)))
-    conn.execute(sql.SQL("GRANT {} TO {}").format(sql.Identifier(ROLE_ECRITURE), sql.Identifier(utilisateur)))
+    conn.execute(sql.SQL("GRANT {} TO {}").format(sql.Identifier(role), sql.Identifier(utilisateur)))
 
 
 def appliquer(conninfo: str, role_backend: str | None, dossier: Path = DOSSIER,
-              compte_ecriture: tuple[str, str] | None = None) -> list[str]:
+              compte_ecriture: tuple[str, str] | None = None,
+              compte_gestion: tuple[str, str] | None = None) -> list[str]:
     """Applique les migrations en attente ; renvoie les noms des fichiers appliqués."""
     migrations = lister(dossier)
     faits: list[str] = []
@@ -127,6 +131,8 @@ def appliquer(conninfo: str, role_backend: str | None, dossier: Path = DOSSIER,
                                                              sql.Identifier(role_backend)))
         if compte_ecriture:
             _compte_ecriture(conn, *compte_ecriture)
+        if compte_gestion:
+            _compte_ecriture(conn, *compte_gestion, role=ROLE_GESTION)
         conn.commit()
     return faits
 
@@ -149,13 +155,19 @@ def main() -> int:
         return 0
     rw_mdp = s.postgres_rw_password.get_secret_value()
     compte = (s.postgres_rw_user, rw_mdp) if s.postgres_rw_user and rw_mdp else None
-    faits = appliquer(conninfo, s.postgres_ro_user, compte_ecriture=compte)
+    gestion_mdp = s.postgres_gestion_password.get_secret_value()
+    gestion = (s.postgres_gestion_user, gestion_mdp) if s.postgres_gestion_user and gestion_mdp else None
+    faits = appliquer(conninfo, s.postgres_ro_user, compte_ecriture=compte, compte_gestion=gestion)
     print(f"\nAppliquée(s) : {', '.join(faits) or 'aucune'} ; rôle {ROLE_LECTURE} accordé à {s.postgres_ro_user}.")
     if compte:
         print(f"Rôle {ROLE_ECRITURE} accordé à {s.postgres_rw_user}.")
     else:
         print("POSTGRES_RW_USER / POSTGRES_RW_PASSWORD vides : aucun compte d'écriture (l'envoi des demandes "
               "sera indisponible).")
+    if gestion:
+        print(f"Rôle {ROLE_GESTION} accordé à {s.postgres_gestion_user}.")
+    else:
+        print("POSTGRES_GESTION_USER / POSTGRES_GESTION_PASSWORD vides : pas de compte pour la page admin.")
     return 0
 
 

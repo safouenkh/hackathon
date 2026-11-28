@@ -150,6 +150,29 @@ def indexer(client, enc: Encodeur, passages: list[dict], collection: str, taille
     return n
 
 
+def indexer_document(client, enc: Encodeur, passages: list[dict], collection: str, document_id: int,
+                     version_id: int, taille_lot: int = 32) -> int:
+    """Index d'UN document (fichier déposé depuis l'espace admin) : ajoute les passages de sa version
+    `version_id`, puis retire de l'index ceux de ses autres versions (sinon l'ancien texte serait encore trouvé).
+    La collection doit exister et avoir été construite avec le même modèle."""
+    from qdrant_client import models
+
+    if modele_de_l_index(client, collection) != enc.nom:
+        raise RuntimeError("index_absent_ou_autre_modele")
+    for debut in range(0, len(passages), taille_lot):
+        lot = passages[debut:debut + taille_lot]
+        vecteurs = enc.passages([texte_a_encoder(p) for p in lot])
+        client.upsert(collection, points=[
+            models.PointStruct(id=p["passage_id"], payload=_payload(p), vector={
+                DENSE: v.dense,
+                LEXICAL: models.SparseVector(indices=list(v.creux), values=list(v.creux.values()))})
+            for p, v in zip(lot, vecteurs)])
+    client.delete(collection, points_selector=models.FilterSelector(filter=models.Filter(
+        must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=int(document_id)))],
+        must_not=[models.FieldCondition(key="version_id", match=models.MatchValue(value=int(version_id)))])))
+    return len(passages)
+
+
 def modele_de_l_index(client, collection: str) -> str | None:
     """Modèle utilisé pour construire l'index (None si la collection n'existe pas)."""
     if not client.collection_exists(collection):

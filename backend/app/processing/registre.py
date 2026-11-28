@@ -13,11 +13,11 @@ from app.processing.avantages import avantages
 from app.processing.connaissances_afi import connaissances_afi
 from app.processing.demande import preparer_demande
 from app.processing.demarches_admin import demarches_administratives
-from app.processing.lots import chercher_lots, comparer_lots, details_lot, lots_proches
+from app.processing.lots import chercher_lots, comparer_lots, details_lot, details_zone, lots_proches
 from app.processing.schemas import (
     AvantagesDonnees, AvantagesEntree, ChercherLotsDonnees, ConnaissancesAfiDonnees, ConnaissancesAfiEntree, ChercherLotsEntree, ComparerLotsDonnees,
     ComparerLotsEntree, DemarcheDonnees, DemarcheEntree, DemarchesAdministrativesDonnees,
-    DemarchesAdministrativesEntree, DetailsLotDonnees, DetailsLotEntree,
+    DemarchesAdministrativesEntree, DetailsLotDonnees, DetailsLotEntree, DetailsZoneDonnees, DetailsZoneEntree,
     GuiderServiceDonnees, GuiderServiceEntree, LotsProchesDonnees, LotsProchesEntree, NoterBesoinDonnees,
     NoterBesoinEntree, PreparerDemandeDonnees, PreparerDemandeEntree, ReglesZoneDonnees, ReglesZoneEntree,
     ServicesAfiDonnees, ServicesAfiEntree, SortieOutil,
@@ -47,8 +47,14 @@ OUTILS: dict[str, Outil] = {o.nom: o for o in [
           "Une seule recherche suffit pour « un lot de X m² près d'un port, le moins cher » : "
           "surface_min_m2=X, pres_de=port, distance_max_km=rayon. Statut par défaut : disponible.",
           ChercherLotsEntree, ChercherLotsDonnees, chercher_lots),
-    Outil("details_lot", "Fiche d'un lot : zone, surface, statut, prix indicatif, commodités, services proches, documents.",
+    Outil("details_lot", "Fiche d'un lot : zone, surface, statut, prix indicatif, commodités, services proches, documents. "
+          "« Le lot 37 de Ras El Morj » : numero=\"37\" et zone_nom (ou zone_id). lot_id seulement s'il vient d'une "
+          "balise [[LOT:id:…]] fournie par un outil : un numéro de lot n'est jamais un identifiant.",
           DetailsLotEntree, DetailsLotDonnees, details_lot),
+    Outil("details_zone", "Fiche d'UNE zone : prix indicatif au m², nombre de lots par statut (total de la zone, "
+          "disponibles, aux enchères…), commodités, services proches, documents, visibilité sur la carte publique. "
+          "Pour « le prix au m² de la zone X » ou « combien de lots compte la zone X », même sans lot disponible.",
+          DetailsZoneEntree, DetailsZoneDonnees, details_zone),
     Outil("comparer_lots", "Tableau comparatif de 2 à 10 lots (surface, prix, statut, distances) avec les meilleurs par critère.",
           ComparerLotsEntree, ComparerLotsDonnees, comparer_lots),
     Outil("lots_proches",

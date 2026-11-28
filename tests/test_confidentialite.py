@@ -17,6 +17,11 @@ from app.processing.confidentialite import masquer
     ("اسمي أحمد بن علي ورقم بطاقة التعريف 01234567", "اسمي [nom masqué] ورقم بطاقة التعريف [n° d'identité masqué]",
      ("identite", "nom")),
     ("passeport N1234567 svp", "passeport [n° d'identité masqué] svp", ("identite",)),
+    # Cas réels de l'essai du 28/11 (trou-02, trou-04)
+    ("Mon nom est Ahmed Trabelsi, je cherche un lot à Monastir.",
+     "Mon nom est [nom masqué], je cherche un lot à Monastir.", ("nom",)),
+    ("mon nom c'est Ali Ben Salah", "mon nom c'est [nom masqué]", ("nom",)),
+    ("رقمي ٩٨ ١٢٣ ٤٥٦ نحب نشري أرض", "رقمي [téléphone masqué] نحب نشري أرض", ("telephone",)),
 ])
 def test_donnees_personnelles_masquees(texte, attendu, types):
     m = masquer(texte)

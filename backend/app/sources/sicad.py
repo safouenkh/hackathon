@@ -172,6 +172,86 @@ def analyser(id_source: int, url: str, titre: str, contenu: str, recupere_le: da
 
 
 # ---------------------------------------------------------------------
+# Page SICAD lue en ligne (relecture d'une démarche depuis l'espace admin)
+# ---------------------------------------------------------------------
+# La fiche est le bloc imprimable de la page (`#imprim`) : on le remet en lignes comme les extraits du dump
+# (une ligne par bloc), pour que `analyser` lise une page en ligne et un extrait du dump de la même façon.
+# Tableau à en-têtes (étapes — intervenants — délais) : une ligne par rangée, cellules séparées par « — » ;
+# autres tableaux (contacts des organismes) : une ligne par cellule.
+
+ZONE_FICHE = "imprim"
+HORS_FICHE = "noimprim"            # commentaires et partage, dans le bloc mais hors de la fiche (non imprimés)
+_BLOCS_HTML = {"p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "table", "tbody", "thead", "tr",
+               "td", "th", "section", "article", "br", "dl", "dt", "dd"}
+_IGNORES_HTML = {"script", "style", "noscript", "form", "input", "img", "select", "button", "iframe", "link"}
+
+
+def _espaces(t: str) -> str:
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def _lignes_html(racine) -> list[str]:
+    lignes: list[str] = []
+    tampon: list[str] = []
+
+    def vider() -> None:
+        t = _espaces("".join(tampon))
+        tampon.clear()
+        if t and (not lignes or lignes[-1] != t):     # nom d'organisme répété (lien + fenêtre) : une fois
+            lignes.append(t)
+
+    def parcourir(e) -> None:
+        tag = e.tag.lower() if isinstance(e.tag, str) else ""
+        if tag in _IGNORES_HTML or not tag or e.get("id") == HORS_FICHE:
+            if e.tail:
+                tampon.append(e.tail)
+            return
+        if tag == "table" and e.xpath(".//th"):
+            vider()
+            for tr in e.xpath(".//tr"):
+                cellules = [x for x in tr if isinstance(x.tag, str) and x.tag.lower() in ("td", "th")]
+                textes = [_espaces(x.text_content()) for x in cellules]
+                textes = [t for t in textes if t]
+                if textes:
+                    entete = all(x.tag.lower() == "th" for x in cellules)
+                    lignes.append((" " if entete else " — ").join(textes))
+            if e.tail:
+                tampon.append(e.tail)
+            return
+        bloc = tag in _BLOCS_HTML
+        if bloc:
+            vider()
+        if e.text:
+            tampon.append(e.text)
+        for enfant in e:
+            parcourir(enfant)
+        if bloc:
+            vider()
+        if e.tail:
+            tampon.append(e.tail)
+
+    parcourir(racine)
+    vider()
+    return lignes
+
+
+def contenu_de_la_page(html: bytes) -> tuple[str, str] | None:
+    """(titre, contenu en lignes) de la fiche d'une page SICAD ; None si la page n'a pas de fiche."""
+    import lxml.html
+    try:
+        doc = lxml.html.fromstring(html)
+    except (ValueError, lxml.etree.ParserError):
+        return None
+    zones = doc.xpath(f"//*[@id='{ZONE_FICHE}']")
+    if not zones:
+        return None
+    lignes = _lignes_html(zones[0])
+    if len(lignes) < 2:
+        return None
+    return lignes[0], "\n".join(lignes)
+
+
+# ---------------------------------------------------------------------
 # Import (dans la transaction de scripts.importer_organismes)
 # ---------------------------------------------------------------------
 

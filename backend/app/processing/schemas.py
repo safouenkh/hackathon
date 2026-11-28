@@ -61,13 +61,25 @@ class CodeAvertissement(str, Enum):
     nationalite_a_preciser = "nationalite_a_preciser"  # une règle vise les investisseurs étrangers : demander
     plusieurs_organismes = "plusieurs_organismes"  # plusieurs règles s'appliquent : les citer toutes, ne pas trancher
     regime_ancien = "regime_ancien"                # extrait de l'ancien code d'incitation (loi 93-120) (detail = url)
+    remplacement_non_source = "remplacement_non_source"  # phrase source du remplacement absente (detail = régime)
     activite_non_filtree = "activite_non_filtree"  # aucune donnée SQL sur les activités autorisées
     budget_non_verifiable = "budget_non_verifiable"  # lots sans prix exclus d'une recherche par budget
     resultats_tronques = "resultats_tronques"
     aucun_resultat = "aucun_resultat"
+    # Recherche de lots sans zone, gouvernorat, surface, budget ni équipement : rien n'est cherché
+    # (une liste nationale au hasard serait trompeuse) ; demander un critère.
+    criteres_a_preciser = "criteres_a_preciser"
+    # Lots de plusieurs statuts dans la même liste (detail = comptes, ex. « disponible=3, inconnu=2 ») :
+    # ne qualifier de « disponible » que les lots dont le statut est disponible.
+    statuts_melanges = "statuts_melanges"
+    # Ce numéro de lot existe dans plusieurs zones : demander laquelle (balises ZONE), ne jamais choisir.
+    zone_a_preciser = "zone_a_preciser"
+    # Plusieurs lots portent ce numéro dans la même zone (detail = identifiants) : demander lequel.
+    lot_ambigu = "lot_ambigu"
     document_sans_lien = "document_sans_lien"      # aucune URL publique connue pour le fichier
     service_non_couvert = "service_non_couvert"    # orienter vers le contact AFI (BF24)
     besoin_non_reconnu = "besoin_non_reconnu"      # poser une question à choix (BF22)
+    service_identifie = "service_identifie"        # un seul service correspond (detail = code) : enchaîner sur demarche
     lieu_depot_non_precise = "lieu_depot_non_precise"
     frais_non_chiffres = "frais_non_chiffres"      # la source cite des frais sans montant
     extraction_partielle = "extraction_partielle"  # fiche source au format inattendu
@@ -243,10 +255,48 @@ class ChercherLotsDonnees(_Strict):
     tri: TriLots
 
 
+# ---------- details_zone ----------
+
+class DetailsZoneEntree(_Strict):
+    """Une zone par son code ou son nom. Sert au prix au m², au nombre de lots par statut et aux commodités
+    d'une zone, même sans lot disponible (28/11 : prix de ZARZOUNA introuvable par chercher_lots)."""
+    zone_id: int | None = None
+    zone_nom: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def _une_reference(self):
+        if (self.zone_id is None) == (not self.zone_nom):
+            raise ValueError("donner exactement un de zone_id ou zone_nom")
+        return self
+
+
+class DetailsZoneDonnees(_Strict):
+    zone: ZoneResume | None
+    comptes_lots: dict[StatutLot, int] = Field(default_factory=dict)   # tous les lots de la zone, par statut
+    total_lots: int = 0
+    commodites_zone: list[Commodite] = Field(default_factory=list)
+    services_proximite: list[ServiceProximite] = Field(default_factory=list)
+    documents_zone: list[DocumentZone] = Field(default_factory=list)
+
+
 # ---------- details_lot ----------
 
 class DetailsLotEntree(_Strict):
-    lot_id: int
+    """Un lot par son identifiant interne (celui d'une balise [[LOT:id:…]] fournie par un outil), ou par son
+    numéro affiché (« le lot 37 ») et sa zone. Un numéro n'est jamais un identifiant (cas du 28/11 : le lot 37
+    de Ras El Morj confondu avec l'identifiant 37, lot 40 de THYNA)."""
+    lot_id: int | None = Field(default=None, description="Identifiant interne : seulement celui d'une balise LOT déjà fournie par un outil.")
+    numero: str | None = Field(default=None, max_length=30, description="Numéro du lot tel que l'investisseur le donne (ex. « 37 »).")
+    zone_id: int | None = None
+    zone_nom: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def _une_reference(self):
+        if (self.lot_id is None) == (self.numero is None):
+            raise ValueError("donner lot_id (balise LOT d'un outil) OU numero (avec la zone si elle est connue)")
+        if self.lot_id is not None and (self.zone_id is not None or self.zone_nom):
+            raise ValueError("zone_id et zone_nom vont avec numero, pas avec lot_id")
+        return self
 
 
 class DetailsLotDonnees(_Strict):
@@ -335,6 +385,8 @@ class ServiceAfi(_Strict):
     nom: str
     besoin: str | None                  # besoin de l'investisseur (cahier §IV.6)
     fiches: list[int]                   # afi.chatbot_connaissances.id liées (ontologie)
+    # Lignes publiées et liens de formulaire marqués « à vérifier » (écart entre sources) : détail via demarche
+    points_a_verifier: int = 0
 
 
 class ServiceCandidat(_Strict):
@@ -500,7 +552,11 @@ class Incitation(_Strict):
     document: str | None
     page: int | None
     date_source: date | None
-    regime_ancien: bool = False         # l'extrait ou son titre cite l'ancien code (loi 93-120)
+    regime_ancien: bool = False         # l'extrait relève d'un régime remplacé (motif en base ou décision de l'admin)
+    regime: str | None = None           # code du régime remplacé (assistant.regimes_juridiques)
+    decision_admin: bool = False        # classé par l'admin (sinon : motif du régime reconnu dans le texte)
+    remplacee_par: str | None = None    # règle actuelle qui le remplace (document choisi par l'admin, ou régime)
+    remplacee_par_url: str | None = None
 
 
 class OrientationOrganisme(_Strict):
@@ -511,10 +567,24 @@ class OrientationOrganisme(_Strict):
     date_source: date | None
 
 
+class Remplacement(_Strict):
+    ancien: str                         # intitulé du régime remplacé
+    nouveau: str | None                 # intitulé du régime qui le remplace
+    citation: str | None                # phrase exacte de la source
+    source: str | None                  # titre du document source
+    date_source: date | None
+    citation_verifiee: bool             # la phrase figure dans la dernière version de la source
+
+
 class AvantagesDonnees(_Strict):
     secteurs: list[str] = Field(default_factory=list)           # codes reconnus (ontologie)
     orientation: list[OrientationOrganisme] = Field(default_factory=list)
-    incitations: list[Incitation]
+    incitations: list[Incitation]               # régime actuel seulement
+    # Extraits de l'ancien code (loi 93-120), remplacé : jamais des avantages actuels. Gardés pour dire à un
+    # investisseur au projet ancien que les règles ont changé (28/11 : trou-27).
+    anciennes_regles: list[Incitation] = Field(default_factory=list)
+    # Remplacements des régimes cités par les anciennes règles, avec leur phrase source (jamais écrite par le code)
+    remplacements: list[Remplacement] = Field(default_factory=list)
     zone_developpement_regional: bool | None   # zones.zone_devreg, signification non confirmée -> null
 
 

@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from app.banc.gemini import CONSIGNES, Banc, creer_banc, declarations, executer_outil  # noqa: E402,F401
+from app.banc.gemini import CONSIGNES, Banc, creer_banc, declarations, executer_outil, moteur_pret  # noqa: E402,F401
 from app.config import get_settings  # noqa: E402
 from app.processing.registre import OUTILS  # noqa: E402
 
@@ -26,16 +26,15 @@ from app.processing.registre import OUTILS  # noqa: E402
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("-q", "--question", help="poser une seule question puis quitter")
-    p.add_argument("--modele", help="modèle Gemini (défaut : GEMINI_MODEL du .env)")
+    p.add_argument("--modele", help="modèle du moteur choisi (défaut : OLLAMA_MODEL ou GEMINI_MODEL du .env)")
     a = p.parse_args()
 
     s = get_settings()
-    cle = s.gemini_api_key.get_secret_value()
-    if not cle:
-        print("GEMINI_API_KEY est vide : ajoute-la dans .env (voir .env.example).", file=sys.stderr)
-        return 1
     if a.modele:
-        s = s.model_copy(update={"gemini_model": a.modele})
+        s = s.model_copy(update={"ollama_model" if s.llm_moteur == "ollama" else "gemini_model": a.modele})
+    if moteur_pret(s):
+        print(f"Moteur du banc non prêt : {moteur_pret(s)} (voir LLM_MOTEUR dans .env.example).", file=sys.stderr)
+        return 1
     banc = creer_banc(s)
     print(f"Banc de test Dalila — modèle {banc.modele} (repli : {', '.join(banc.modeles_repli) or 'aucun'}) "
           f"— {len(OUTILS)} outils. /reset, /quit\n")

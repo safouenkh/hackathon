@@ -259,7 +259,8 @@ def _ecrire_regles(conn, dossier: Path, r: Rapport) -> None:
 
 
 def _ecrire(conn, dossier: Path, r: Rapport) -> None:
-    liens = json.loads((dossier / "liens.json").read_text(encoding="utf-8"))["liens"]
+    from app.sources.liens import liens_actifs
+    liens = liens_actifs(conn)                      # liste gérée dans l'espace admin (migration 0012)
     manifeste = json.loads((dossier / "manifeste.json").read_text(encoding="utf-8"))
     extraction = json.loads((dossier / "extraction.json").read_text(encoding="utf-8"))
     for lien in liens:

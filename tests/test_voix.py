@@ -138,6 +138,32 @@ def test_consigne_langue_sans_service(texte, code, mot):
     assert c == code and mot in consigne
 
 
+@pytest.mark.parametrize("texte,code,mot", [
+    # Cas réels du 28/11 (service de langue arrêté) : les 84 réponses DATA2 en/de/tr étaient en français
+    ("What is the cheapest lot in all of Tunisia?", "en", "en anglais"),
+    ("Welche Unterlagen brauche ich für die Copie conforme?", "de", "en allemand"),
+    ("Mülk satın almak için hangi belgeler gerekiyor?", "tr", "en turc"),
+    ("Merci, et pour la mainlevée ?", "fr", "en français"),
+])
+def test_consigne_langue_latine_sans_service(texte, code, mot):
+    c, consigne = client.consigne_langue(texte, service=False)
+    assert c == code and mot in consigne
+
+
+def test_consigne_langue_service_en_panne_ne_force_pas_le_francais(monkeypatch):
+    def panne(_texte):
+        raise client.ServiceLangueIndisponible("ConnectError")
+    monkeypatch.setattr(client, "detecter", panne)
+    c, consigne = client.consigne_langue("Which documents do I need for a copy?", service=True)
+    assert c == "en" and "en anglais" in consigne
+
+
+def test_consigne_langue_inconnue_suit_le_message():
+    c, consigne = client.consigne_langue("?", service=False)
+    assert c is None
+    assert "langue du message" in consigne and "français" not in consigne
+
+
 def test_consigne_langue_suit_le_service_et_garde_l_ecriture(service):
     assert client.consigne_langue("n7eb terrain f Sfax")[0] == "aeb"
     c, consigne = client.consigne_langue("أرغب في شراء قطعة أرض")      # service : « fr » -> corrigé

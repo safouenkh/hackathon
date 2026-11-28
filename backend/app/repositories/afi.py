@@ -96,6 +96,7 @@ def complements_par_zone() -> dict[int, dict[str, dict]]:
             "JOIN assistant.document_versions v ON v.id = zc.version_id "
             "JOIN assistant.documents d ON d.id = v.document_id "
             "JOIN assistant.sources s ON s.id = d.source_id "
+            "WHERE d.actif "                       # document désactivé par l'admin : valeurs plus données
             "ORDER BY zc.code_zone, zc.champ LIMIT :n"), {"n": LIMITE_REFERENTIEL}).mappings().all()
     idx: dict[int, dict[str, dict]] = {}
     for r in rows:
@@ -132,6 +133,17 @@ def _ligne(r) -> LigneLot:
     return LigneLot(r.lot_id, r.zone_id_brut, r.numero, r.surface, r.etape, r.code_zone,
                     int(r.prix_total) if r.prix_total is not None else None,
                     float(km) if km is not None else None)
+
+
+def lots_par_numero(conn: Connection, numero: str, zone_ids: list[int] | None,
+                    prix_exclus: list[int]) -> list[LigneLot]:
+    """Lots qui portent ce numéro (comparaison sans espaces ni casse), dans ces zones si elles sont données."""
+    rows = conn.execute(text(
+        _SELECT_LOT + " WHERE lower(trim(l.lot_num)) = lower(trim(:num))"
+        " AND (CAST(:zones AS integer[]) IS NULL OR z.code_zone = ANY(CAST(:zones AS integer[])))"
+        " ORDER BY z.code_zone NULLS LAST, l.lot_id LIMIT 50"
+    ), {"num": numero, "zones": zone_ids, "prix_exclus": prix_exclus}).all()
+    return [_ligne(r) for r in rows]
 
 
 def lots_par_ids(conn: Connection, lot_ids: list[int], prix_exclus: list[int]) -> list[LigneLot]:
@@ -191,6 +203,35 @@ def chercher_lots(
         "count(*) FILTER (WHERE c.prix_total IS NULL) FROM c"
     ), params).one()
     return [_ligne(r) for r in rows], int(total), int(sans_prix)
+
+
+def liste_lots(conn: Connection, *, zone_id: int | None, orphelins: bool, gouv_id: int | None,
+               etapes: list[int] | None, inclure_etapes_inconnues: bool, etapes_connues: list[int],
+               numero: str | None, prix_exclus: list[int], limite: int, decalage: int
+               ) -> tuple[list[LigneLot], int, dict[int | None, int]]:
+    """Liste des lots pour l'espace admin (lecture seule) : page de lots, total, nombre par LOT_ETAPE.
+    Mêmes colonnes que les outils : aucun champ interdit (promoteur, contrat, dossier, investisseur, projet)."""
+    params = {"zone": zone_id, "orph": orphelins, "gouv": gouv_id, "etapes": etapes,
+              "inconnues": inclure_etapes_inconnues, "connues": etapes_connues,
+              "num": f"%{numero.strip().lower()}%" if numero and numero.strip() else None,
+              "prix_exclus": prix_exclus, "n": min(limite, 100), "o": decalage}
+    filtre_lieu = """
+      AND (CAST(:zone AS integer) IS NULL OR z.code_zone = CAST(:zone AS integer))
+      AND (NOT CAST(:orph AS boolean) OR z.code_zone IS NULL)
+      AND (CAST(:gouv AS integer) IS NULL OR z.gouv_id = CAST(:gouv AS integer))
+      AND (CAST(:num AS text) IS NULL OR lower(l.lot_num) LIKE CAST(:num AS text))"""
+    filtre_etape = """
+      AND (CAST(:etapes AS integer[]) IS NULL OR l.lot_etape = ANY(CAST(:etapes AS integer[]))
+           OR (CAST(:inconnues AS boolean)
+               AND (l.lot_etape IS NULL OR NOT (l.lot_etape = ANY(CAST(:connues AS integer[]))))))"""
+    rows = conn.execute(text(_SELECT_LOT + " WHERE true" + filtre_lieu + filtre_etape +
+                             " ORDER BY z.code_zone NULLS FIRST, l.lot_num, l.lot_id LIMIT :n OFFSET :o"), params).all()
+    total = conn.execute(text("SELECT count(*) FROM afi.lots l LEFT JOIN afi.zones z ON z.code_zone::text = l.zone_id "
+                              "WHERE true" + filtre_lieu + filtre_etape), params).scalar_one()
+    par_etape = dict(conn.execute(text(
+        "SELECT l.lot_etape, count(*) FROM afi.lots l LEFT JOIN afi.zones z ON z.code_zone::text = l.zone_id "
+        "WHERE true" + filtre_lieu + " GROUP BY 1 LIMIT 100"), params).all())
+    return [_ligne(r) for r in rows], int(total), par_etape
 
 
 def lot_a_un_polygone(conn: Connection, zone_id_brut: str, numero: str | None) -> bool:

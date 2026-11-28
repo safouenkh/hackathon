@@ -12,7 +12,7 @@ def regles_actives(conn: Connection) -> list[dict]:
         JOIN assistant.document_versions dv ON dv.id = r.version_id
         JOIN assistant.documents d ON d.id = dv.document_id
         JOIN assistant.sources so ON so.id = d.source_id
-        WHERE r.actif
+        WHERE r.actif AND d.actif           -- page désactivée par l'admin : ses règles ne servent plus
         ORDER BY r.organisation, r.id
         LIMIT 100""")).mappings().all()
     return [dict(r) for r in rows]

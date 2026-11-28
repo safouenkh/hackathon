@@ -16,7 +16,10 @@ TABLES = {
     "parcours_versions", "parcours_elements", "formulaires", "formulaire_variantes",
     "formulaire_champs", "formulaire_champ_libelles", "parcours_formulaires", "schema_migrations",
     "formulaire_sections", "formulaire_section_libelles", "formulaire_mentions", "demandes", "demande_contacts",
-    "besoins_non_couverts", "document_chunks", "zone_complements", "regles_orientation", "demarches_externes",
+    "besoins_non_couverts", "document_chunks", "zone_complements", "regles_orientation", "demarches_externes", "fichiers",
+    "categories", "document_categories", "admin_comptes", "admin_sessions", "journal_admin", "parametres",
+    "liens_organismes", "regimes_juridiques", "decisions_passages",
+    "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages",
 }
 
 
@@ -239,3 +242,134 @@ def test_role_lecture_lit_sans_ecrire(conn):
     conn.execute("SET ROLE assistant_lecture")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute("SELECT count(*) FROM assistant.ingestion_runs")
+
+
+# ---------- 0008 : catégories ----------
+
+def test_categories_de_depart_et_outils(conn):
+    lignes = dict(conn.execute("SELECT code, outils FROM assistant.categories").fetchall())
+    assert lignes["formulaires"] == [] and lignes["avantages"] == ["avantages"]
+    assert lignes["informations_afi"] == ["connaissances_afi"]
+
+
+def test_categorie_code_controle(conn):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("INSERT INTO assistant.categories (code, nom, cree_par) VALUES ('Pas Un Code', 'X', 't')")
+
+
+def test_un_document_a_plusieurs_categories_sans_doublon(conn):
+    src = conn.execute("INSERT INTO assistant.sources (organisation, title, ingestion_mode) "
+                       "VALUES ('AFI', 'F', 'manuel') RETURNING id").fetchone()[0]
+    doc = conn.execute("INSERT INTO assistant.documents (source_id, cle, title, type) "
+                       "VALUES (%s, 'f/test.pdf', 'F', 'formulaire') RETURNING id", (src,)).fetchone()[0]
+    for code in ("formulaires", "services_afi"):
+        conn.execute("INSERT INTO assistant.document_categories (document_id, categorie_id, ajoute_par) "
+                     "SELECT %s, id, 't' FROM assistant.categories WHERE code = %s", (doc, code))
+    assert conn.execute("SELECT count(*) FROM assistant.document_categories WHERE document_id = %s",
+                        (doc,)).fetchone()[0] == 2
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        conn.execute("INSERT INTO assistant.document_categories (document_id, categorie_id, ajoute_par) "
+                     "SELECT %s, id, 't' FROM assistant.categories WHERE code = 'formulaires'", (doc,))
+
+
+def test_element_depot_accepte(conn):
+    _, vid = _version(conn)
+    _element(conn, vid, type="depot", ordre=1, texte="Au gouvernorat de la zone", texte_source=None)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _element(conn, vid, type="inconnu", ordre=2)
+
+
+def test_role_lecture_lit_les_categories(conn):
+    conn.execute("SET ROLE assistant_lecture")
+    assert conn.execute("SELECT count(*) FROM assistant.categories").fetchone()[0] == 7
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("INSERT INTO assistant.categories (code, nom, cree_par) VALUES ('x_y', 'x', 't')")
+
+
+# ---------- 0009 : espace admin ----------
+
+def test_mot_de_passe_en_clair_refuse(conn):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("INSERT INTO assistant.admin_comptes (identifiant, nom_affiche, mot_de_passe) "
+                     "VALUES ('test-clair', 'T', 'motdepasse')")
+
+
+def test_parametre_moteur_controle(conn):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("INSERT INTO assistant.parametres (cle, valeur, modifie_par) VALUES ('llm_moteur', 'autre', 't')")
+    conn.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("INSERT INTO assistant.parametres (cle, valeur, modifie_par) VALUES ('cle_inconnue', 'x', 't')")
+
+
+def test_role_gestion_journal_en_ajout_seul(conn):
+    conn.execute("SET ROLE assistant_gestion")
+    conn.execute("INSERT INTO assistant.journal_admin (compte, action, objet) VALUES ('t', 'creer', 'categorie')")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("DELETE FROM assistant.journal_admin")
+    conn.rollback()
+    conn.execute("SET ROLE assistant_gestion")      # 0014 : contact consenti lisible par l'AFI, jamais modifiable
+    conn.execute("SELECT valeurs FROM assistant.demande_contacts LIMIT 1").fetchall()
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("UPDATE assistant.demande_contacts SET valeurs = valeurs")
+    conn.rollback()
+    conn.execute("SET ROLE assistant_gestion")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("INSERT INTO assistant.admin_comptes (identifiant, nom_affiche, mot_de_passe) VALUES "
+                     "('x-y-z', 'X', 'scrypt$1$1$1$' || repeat('a', 32) || '$' || repeat('b', 128))")
+
+
+# ---------- 0015 : bulle du site (comptes promoteurs, conversations) ----------
+
+def test_0015_admin_ne_lit_pas_le_mot_de_passe_et_backend_ne_desactive_pas(conn):
+    conn.execute("SET ROLE assistant_gestion")
+    conn.execute("SELECT id, email, actif FROM assistant.promoteurs LIMIT 1").fetchall()
+    conn.execute("SELECT texte FROM assistant.conversation_messages LIMIT 1").fetchall()
+    for requete in ("SELECT mot_de_passe FROM assistant.promoteurs LIMIT 1",
+                    "DELETE FROM assistant.conversations",
+                    "UPDATE assistant.conversation_messages SET texte = 'x'"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(requete)
+        conn.rollback()
+        conn.execute("SET ROLE assistant_gestion")
+    conn.rollback()
+    conn.execute("SET ROLE assistant_ecriture")
+    for requete in ("UPDATE assistant.promoteurs SET actif = true",
+                    "UPDATE assistant.conversation_messages SET texte = 'x'",
+                    "SELECT count(*) FROM assistant.journal_admin"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(requete)
+        conn.rollback()
+        conn.execute("SET ROLE assistant_ecriture")
+
+
+def test_0015_mot_de_passe_jamais_en_clair_et_proprietaire_obligatoire(conn):
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("INSERT INTO assistant.promoteurs (email, mot_de_passe, accord_version) "
+                     "VALUES ('a@b.tn', 'motdepasse-en-clair', 'v1')")
+    conn.rollback()
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute("INSERT INTO assistant.conversations (titre) VALUES ('sans propriétaire')")
+    conn.rollback()
+
+
+# ---------- 0010 : lieux de dépôt saisis par l'admin ----------
+
+def test_role_gestion_cree_et_publie_un_brouillon_sans_toucher_au_publie(conn):
+    pid, publie = _version(conn)
+    e = _element(conn, publie)
+    _publier(conn, publie)
+    conn.execute("SET ROLE assistant_gestion")
+    b = conn.execute("INSERT INTO assistant.parcours_versions (parcours_id, numero, origine, cree_par) "
+                     "VALUES (%s, 2, 'admin', 'g') RETURNING id", (pid,)).fetchone()[0]
+    _element(conn, b, type="depot", ordre=0, texte="Siège de l'AFI", texte_source=None)
+    conn.execute("UPDATE assistant.parcours_versions SET statut = 'archive' WHERE id = %s", (publie,))
+    _publier(conn, b)
+    for requete in ("DELETE FROM assistant.parcours_elements WHERE id = %s",        # version figée : déclencheur
+                    "DELETE FROM assistant.parcours_versions WHERE id = %s"):
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(psycopg.errors.RaiseException):
+            conn.execute(requete, (e if "elements" in requete else publie,))
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):                     # aucun droit de modifier un élément
+        conn.execute("UPDATE assistant.parcours_elements SET texte = 'x' WHERE id = %s", (e,))

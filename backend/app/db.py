@@ -33,6 +33,33 @@ def get_engine() -> Engine:
     )
 
 
+class GestionIndisponible(RuntimeError):
+    """POSTGRES_GESTION_PASSWORD absent : la page admin est désactivée."""
+
+
+@lru_cache
+def get_engine_gestion() -> Engine:
+    """Compte de la page admin (rôle assistant_gestion) : catégories, classement, paramètres, journal."""
+    s = get_settings()
+    if not s.postgres_gestion_user or not s.postgres_gestion_password.get_secret_value():
+        raise GestionIndisponible("compte admin non configuré (POSTGRES_GESTION_USER / POSTGRES_GESTION_PASSWORD)")
+    url = URL.create(
+        "postgresql+psycopg",
+        username=s.postgres_gestion_user,
+        password=s.postgres_gestion_password.get_secret_value(),
+        host=s.postgres_host,
+        port=s.postgres_port,
+        database=s.postgres_db,
+    )
+    return create_engine(
+        url,
+        connect_args={"options": f"-c statement_timeout={STATEMENT_TIMEOUT_MS}", "connect_timeout": 3},
+        pool_size=2,
+        max_overflow=2,
+        pool_pre_ping=True,
+    )
+
+
 class EcritureIndisponible(RuntimeError):
     """POSTGRES_RW_PASSWORD absent : l'envoi des demandes est désactivé (la lecture reste possible)."""
 

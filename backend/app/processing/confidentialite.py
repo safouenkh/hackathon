@@ -27,8 +27,9 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 # Numéro tunisien : 8 chiffres commençant par 2, 4, 5, 7 ou 9 (groupés 2-2-2-2 ou 2-3-3), avec ou
 # sans +216 / 00216. Un nombre suivi d'une unité ou d'une monnaie (« 20 000 000 DT ») n'en est pas un.
+# Premier chiffre en chiffres latins ou arabes (٩٨ ١٢٣ ٤٥٦ : cas du 28/11, non masqué avant) ; `\d` couvre les deux.
 _TEL = re.compile(
-    r"(?<![\d.,/])(?:(?:\+|00)216[ .-]?)?[24579]\d(?:[ .-]?\d{3}[ .-]?\d{3}|(?:[ .-]?\d{2}){3})(?!\d)")
+    r"(?<![\d.,/])(?:(?:\+|00)216[ .-]?)?[24579٢٤٥٧٩۲۴۵۷۹]\d(?:[ .-]?\d{3}[ .-]?\d{3}|(?:[ .-]?\d{2}){3})(?!\d)")
 _APRES_MONTANT = re.compile(r"\s*(?:dt|dinars?|tnd|alf|million|m²|m2|ha\b|د\.ت|دينار|ألف|الف)", re.I)
 
 # Numéro d'identité cité après son intitulé, ou CIN écrite avec un 0 initial.
@@ -36,10 +37,11 @@ _INTITULES = (r"cin|cni|c\.i\.n|carte\s+d['’ ]?identit[ée]|identit[ée]|passe
               r"بطاقة\s+(?:ال)?تعريف(?:\s+الوطنية)?|بطاقة\s+الهوية|جواز(?:\s+السفر)?")
 _IDENTITE = re.compile(rf"(?i)\b({_INTITULES})([^\d]{{0,25}}?)([A-Z]{{0,2}}\d[\d ]{{5,10}}\d)")
 _IDENTITE_ARABE = re.compile(rf"({_INTITULES})([^\d]{{0,25}}?)([A-Z]{{0,2}}\d[\d ]{{5,10}}\d)")
-_CIN_ZERO = re.compile(r"(?<![\d.,/])0\d{7}(?!\d)")
+_CIN_ZERO = re.compile(r"(?<![\d.,/])[0٠۰]\d{7}(?!\d)")
 
 _NOM_LATIN = re.compile(
-    r"(?i)\b(esmi|ismi|asmi|ismy|je m['’]appelle|my name is|ich hei(?:ß|ss)e|mein name ist|ismim|adım)\s+"
+    r"(?i)\b(esmi|ismi|asmi|ismy|je m['’]appelle|mon nom est|mon nom c['’]est|mon prénom est|my name is|"
+    r"my name['’]s|ich hei(?:ß|ss)e|mein name ist|ismim|adım)\s+"
     r"([^\W\d_][\w'’-]*(?:\s+(?-i:[A-ZÀ-ÝÇ])[\w'’-]*){0,2})")
 _NOM_ARABE = re.compile(r"(اسمي|إسمي|أنا اسمي)\s+([؀-ۿ]+(?:\s+(?:بن|ابن|بنت)\s+[؀-ۿ]+|\s+[؀-ۿ]+)?)")
 

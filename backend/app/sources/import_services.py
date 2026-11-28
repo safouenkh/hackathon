@@ -266,6 +266,15 @@ def _ecrire(conn, dossier: Path, cat: Catalogue, r: Rapport) -> None:
                         "cree_par, note) VALUES (%s, %s, 'import', %s, %s, %s) RETURNING id",
                   (pid, numero, dv, AUTEUR_IMPORT, "Import automatique : à relire avant publication"))
         _inserer_elements(conn, vid, fiche.elements)
+        # Les lieux de dépôt saisis par l'admin ne viennent pas de la fiche : le nouveau brouillon les reprend
+        # de la version publiée, sinon publier la nouvelle fiche les effacerait.
+        repris = conn.execute(
+            "INSERT INTO assistant.parcours_elements (version_id, type, ordre, titre, texte, texte_source, url) "
+            "SELECT %s, e.type, e.ordre, e.titre, e.texte, e.texte_source, e.url FROM assistant.parcours_elements e "
+            "JOIN assistant.parcours_versions v ON v.id = e.version_id AND v.statut = 'publie' "
+            "WHERE v.parcours_id = %s AND e.type = 'depot' AND e.parent_id IS NULL", (vid, pid)).rowcount
+        if repris:
+            r.avertissements.append(f"{p.code} : {repris} lieu(x) de dépôt saisi(s) par l'admin repris dans le brouillon")
         r.versions_creees.append(p.code)
 
     formulaires: dict[str, int] = {}

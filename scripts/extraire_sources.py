@@ -174,12 +174,21 @@ def _yaml(valeur) -> str:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
+    executer()
+    return 0
+
+
+def executer(urls: set[str] | None = None) -> dict:
+    """Extrait le texte des pages lues (seulement `urls` si donné : le bilan des autres est gardé)."""
     manifeste = json.loads((DOSSIER / "manifeste.json").read_text(encoding="utf-8"))
     conteneurs = {k: v for k, v in json.loads((DOSSIER / "liens.json").read_text(encoding="utf-8"))
                   .get("conteneurs", {}).items() if not k.startswith("_")}
     (DOSSIER / "md").mkdir(exist_ok=True)
-    bilan = {}
+    chemin_bilan = DOSSIER / "extraction.json"
+    bilan = json.loads(chemin_bilan.read_text(encoding="utf-8")) if urls is not None and chemin_bilan.exists() else {}
     for url, e in manifeste.items():
+        if urls is not None and url not in urls:
+            continue
         if e.get("statut") != "ok":
             bilan[url] = {"statut": "non_lu", "raison": e.get("erreur") or e.get("statut")}
             continue
@@ -209,10 +218,10 @@ def main() -> int:
         bilan[url] = {"statut": statut, "fichier": f"md/{nom}", "caracteres": nb, "methode": methode,
                       **({"pages": pages} if pages else {})}
         print(f"{statut:<18} {nb:>7} car.  {methode:<15} {url}")
-    (DOSSIER / "extraction.json").write_text(json.dumps(bilan, ensure_ascii=False, indent=2), encoding="utf-8")
+    chemin_bilan.write_text(json.dumps(bilan, ensure_ascii=False, indent=2), encoding="utf-8")
     ok = sum(1 for b in bilan.values() if b["statut"] == "ok")
     print(f"\n{ok}/{len(bilan)} sources extraites avec du texte.")
-    return 0
+    return {"sources": len(bilan), "avec_texte": ok}
 
 
 if __name__ == "__main__":

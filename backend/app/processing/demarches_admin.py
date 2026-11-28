@@ -57,11 +57,14 @@ class SourceFichesSicad:
         """(document_id, titre de la section la plus proche), par pertinence, sans doublon."""
         from app.semantique import passages
 
+        with _connexion(None) as c:          # documents des catégories que l'admin a reliées à cet outil
+            permis = repo_docs.documents_des_outils(c, ["demarches_administratives"])
+        if document_ids is not None:
+            permis = sorted(set(permis) & {int(d) for d in document_ids})
         trouves = passages.rechercher(
             self._client or passages.client_qdrant(), self._enc or passages.encodeur(), question,
             collection=self._collection or get_settings().qdrant_collection_passages,
-            document_ids=document_ids, types_document=[repo.TYPE_DOCUMENT], parties=["contenu"],
-            limite=limite * 4)
+            document_ids=permis, parties=["contenu"], limite=limite * 4)
         with _connexion(None) as c:
             lignes = repo_docs.passages_par_ids(c, [t.passage_id for t in trouves]) if trouves else {}
         docs: dict[int, str | None] = {}

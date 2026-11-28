@@ -49,6 +49,31 @@ def test_les_8_services_viennent_de_la_base():
     assert r.donnees.services[3].fiches == [19]                       # lien de l'ontologie
 
 
+def test_points_a_verifier_de_chaque_service_signales():
+    """Simulation DATA2, fr-retrieval-4 : « aucune preuve contradictoire » alors que des points publiés
+    sont marqués à vérifier. Attendu : requête indépendante sur les versions publiées et les liens."""
+    from sqlalchemy import text
+    from app.db import get_engine
+
+    with get_engine().connect() as c:
+        attendu = dict(c.execute(text("""
+            SELECT s.code,
+                   (SELECT count(*) FROM assistant.parcours p JOIN assistant.parcours_versions v
+                      ON v.parcours_id = p.id AND v.statut = 'publie'
+                    JOIN assistant.parcours_elements e ON e.version_id = v.id
+                    WHERE p.service_id = s.id AND p.actif AND e.a_verifier)
+                 + (SELECT count(*) FROM assistant.parcours p JOIN assistant.parcours_formulaires pf
+                      ON pf.parcours_id = p.id JOIN assistant.formulaires f ON f.id = pf.formulaire_id AND f.actif
+                    WHERE p.service_id = s.id AND p.actif AND pf.a_verifier)
+            FROM assistant.services s WHERE s.actif ORDER BY s.ordre""")).all())
+    r = services_afi(ServicesAfiEntree())
+    assert {s.id: s.points_a_verifier for s in r.donnees.services} == attendu
+    assert attendu["mainlevee"] > 0                                   # le cas de la simulation existe toujours
+    avert = [a for a in r.avertissements if a.code is C.point_a_verifier]
+    assert len(avert) == 1
+    assert avert[0].detail.split(", ") == [f"{k}={v}" for k, v in attendu.items() if v]
+
+
 @pytest.mark.parametrize("besoin, attendu", [
     ("La banque me demande un papier pour mon prêt", "insertion_hypotheque"),
     ("I need a document for my bank loan", "insertion_hypotheque"),
@@ -355,6 +380,38 @@ def test_avantages_extrait_ancien_regime_signale():
         brancher_source(SourcePassagesOrganismes())
 
 
+def test_avantages_ancien_regime_hors_des_incitations_actuelles():
+    """Mesure du 28/11 : pour « élevage de bovins », les 5 premiers extraits relevaient tous de la loi 93-120,
+    et la réponse (trou-27) les a présentés comme applicables. L'outil cherche plus large ; seuls les extraits
+    actuels sont des incitations ; les anciens sont gardés à part (projets anciens), toujours signalés."""
+    def inc(url, ancien):
+        return Incitation(intitule="Prime", extrait=url, organisme="APIA", url=url, document=None, page=None,
+                          date_source=None, regime_ancien=ancien)
+
+    class Source:
+        limites = []
+
+        def rechercher(self, question, organisations, limite=5):
+            Source.limites.append(limite)
+            return [inc(f"https://example.org/ancien{i}", True) for i in range(7)] + \
+                   [inc("https://example.org/actuel1", False), inc("https://example.org/actuel2", False)]
+    brancher_source(Source())
+    try:
+        r = avantages(AvantagesEntree(secteur="agriculture", limite=5))
+        actuels = [i.url for i in r.donnees.incitations if "example.org" in (i.url or "")]   # hors fiches SICAD
+        anciens = [i.url for i in r.donnees.anciennes_regles if "example.org" in (i.url or "")]
+        assert Source.limites == [15]                                  # 3 × la limite demandée
+        assert actuels == ["https://example.org/actuel1", "https://example.org/actuel2"]
+        assert not any(i.regime_ancien for i in r.donnees.incitations)
+        assert anciens == [f"https://example.org/ancien{i}" for i in range(5)]
+        # Chaque ancien extrait gardé reste signalé
+        assert [a.detail for a in r.avertissements
+                if a.code == C.regime_ancien and "example.org" in a.detail] == anciens
+    finally:
+        from app.processing.avantages import SourcePassagesOrganismes
+        brancher_source(SourcePassagesOrganismes())
+
+
 def test_avantages_index_indisponible_aucune_incitation_inventee():
     class Panne:
         def rechercher(self, *a, **k):
@@ -400,3 +457,48 @@ def test_preparer_demande_lot_aux_encheres_et_orphelin():
 def test_preparer_demande_refuse_les_donnees_personnelles():
     with pytest.raises(ValueError):
         PreparerDemandeEntree.model_validate({"service": "acquisition", "projet": {"nom": "X", "cin": "01234567"}})
+
+
+# ---------- Points « à confirmer » affichés par le code (conn-25, trou-29 : l'avertissement était tu) ----------
+
+def test_points_a_confirmer_de_la_mainlevee_viennent_de_la_base():
+    from sqlalchemy import text
+    from app.banc.sources import points_a_confirmer
+    from app.db import get_engine
+
+    with get_engine().connect() as c:
+        notes_base = {n for (n,) in c.execute(text("""
+            SELECT e.note_verification FROM assistant.parcours p
+            JOIN assistant.parcours_versions v ON v.parcours_id = p.id AND v.statut = 'publie'
+            JOIN assistant.parcours_elements e ON e.version_id = v.id
+            WHERE p.service_id = (SELECT id FROM assistant.services WHERE code = 'mainlevee') AND e.a_verifier
+            UNION
+            SELECT pf.note_verification FROM assistant.parcours p
+            JOIN assistant.parcours_formulaires pf ON pf.parcours_id = p.id
+            JOIN assistant.formulaires f ON f.id = pf.formulaire_id AND f.actif
+            WHERE p.service_id = (SELECT id FROM assistant.services WHERE code = 'mainlevee') AND pf.a_verifier"""))}
+    assert notes_base
+    r = demarche(DemarcheEntree(service="mainlevee"))
+    points = points_a_confirmer([{"outil": "demarche", "resultat": r.model_dump(mode="json")}])
+    assert {p["note"] for p in points} == notes_base
+    assert all(p["texte"] for p in points)
+
+
+def test_aucun_point_a_confirmer_sans_avertissement():
+    from app.banc.sources import points_a_confirmer
+    r = demarche(DemarcheEntree(service="autorisation_vente_leasing"))     # 0 point à vérifier en base
+    assert points_a_confirmer([{"outil": "demarche", "resultat": r.model_dump(mode="json")}]) == []
+
+
+# ---------- Service identifié (conn-23, 28/11 : « Comment acquérir un lot » -> question à choix inutile) ----------
+
+def test_un_seul_service_candidat_est_identifie():
+    r = services_afi(ServicesAfiEntree(besoin="Comment acquérir un lot auprès de l'AFI ?"))
+    assert [c.service.id for c in r.donnees.candidats] == ["acquisition"]
+    assert [a.detail for a in r.avertissements if a.code is C.service_identifie] == ["acquisition"]
+
+
+def test_plusieurs_services_candidats_pas_identifie():
+    r = services_afi(ServicesAfiEntree(besoin="il me faut une copie conforme et la mainlevée"))
+    assert len(r.donnees.candidats) > 1
+    assert C.service_identifie not in codes(r)

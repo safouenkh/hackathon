@@ -14,6 +14,23 @@ def services(conn: Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def points_a_verifier_par_service(conn: Connection) -> dict[str, int]:
+    """Lignes publiées et liens de formulaire marqués « à vérifier », par code de service actif."""
+    rows = conn.execute(text("""
+        SELECT s.code,
+               (SELECT count(*) FROM assistant.parcours p
+                  JOIN assistant.parcours_versions v ON v.parcours_id = p.id AND v.statut = 'publie'
+                  JOIN assistant.parcours_elements e ON e.version_id = v.id
+                 WHERE p.service_id = s.id AND p.actif AND e.a_verifier)
+             + (SELECT count(*) FROM assistant.parcours p
+                  JOIN assistant.parcours_formulaires pf ON pf.parcours_id = p.id
+                  JOIN assistant.formulaires f ON f.id = pf.formulaire_id AND f.actif
+                 WHERE p.service_id = s.id AND p.actif AND pf.a_verifier) AS n
+        FROM assistant.services s WHERE s.actif
+        LIMIT 50""")).all()
+    return {code: int(n) for code, n in rows}
+
+
 def parcours_publies(conn: Connection, service: str | None = None, parcours: str | None = None) -> list[dict]:
     """Parcours actifs ayant une version publiée, avec la source de cette version."""
     rows = conn.execute(text("""

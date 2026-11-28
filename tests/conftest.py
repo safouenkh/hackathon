@@ -65,11 +65,12 @@ def base_jetable():
     with serveur:
         # Les rôles sont communs à tout le serveur : on supprime à la fin celui créé par le test.
         roles_avant = {r[0] for r in serveur.execute(
-            "SELECT rolname FROM pg_roles WHERE rolname IN (%s, %s)", (migrer.ROLE_LECTURE, migrer.ROLE_ECRITURE))}
+            "SELECT rolname FROM pg_roles WHERE rolname IN (%s, %s, %s)",
+            (migrer.ROLE_LECTURE, migrer.ROLE_ECRITURE, migrer.ROLE_GESTION))}
         serveur.execute(f'CREATE DATABASE "{nom}"')
         try:
             yield ConninfoMasque(make_conninfo(admin, dbname=nom))
         finally:
             serveur.execute(f'DROP DATABASE IF EXISTS "{nom}" WITH (FORCE)')
-            for role in {migrer.ROLE_LECTURE, migrer.ROLE_ECRITURE} - roles_avant:
+            for role in {migrer.ROLE_LECTURE, migrer.ROLE_ECRITURE, migrer.ROLE_GESTION} - roles_avant:
                 serveur.execute(f'DROP ROLE IF EXISTS "{role}"')

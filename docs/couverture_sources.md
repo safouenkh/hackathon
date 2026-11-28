@@ -86,7 +86,7 @@ Test : `tests/test_graphe_familles.py` (chaque famille répond à sa requête SP
 | Source | État |
 |---|---|
 | 23 cahiers des charges de zones (PDF) | ✅ importés et indexés |
-| `sources-organismes/liens.json` (pages APIA, APII, FIPA) | ✅ ; les 5 pages TIA sont en échec (hébergeur suspendu), et seuls leurs extraits du dump servent |
+| Liens des organismes (pages APIA, APII, FIPA ; en base depuis le 28/11, migration 0012, avant dans `sources-organismes/liens.json`) | ✅ ; les 5 pages TIA sont en échec (hébergeur suspendu), et seuls leurs extraits du dump servent |
 | AFI, INS, ministères | ✅ organismes de l'ontologie (INS sans page lue, comme le demande le cahier) ; ministères : ceux que citent les fiches SICAD |
 | DATA2 : 224 questions de test en 8 langues | ✅ `simuler_investisseurs --data2 <fichier>` (fichier lu sur place, non copié : dépôt sans licence) ; bilan dans `docs/simulation_data2.md`, résultats détaillés hors Git |
 | `DALILA.pptx`, charte graphique, logo, mascotte | Rôle 5 (interface) |

@@ -1,0 +1,1016 @@
+[
+ {
+  "case_id": "conn-01-lot37-detail",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "Donne-moi les détails du lot 37 de Ras El Morj Monastir.",
+  "attendu": [
+   "3122",
+   "70",
+   "218540",
+   "37"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122, 70, 218540, 37",
+  "reponse": "Voici les détails du [[LOT:7079:Lot 37 - Ras El Morj Monastir]] situé dans la zone [[ZONE:932119:Ras El Morj Monastir]] (gouvernorat de Monastir) :\n\n- **Statut** : Disponible (à reconfirmer auprès de l'AFI)\n- **Surface** : 3122 m²\n- **Prix indicatif** : 70 DT/m², soit un prix total indicatif de 218540 DT (ce prix est un instantané et l'écrat constaté sur le site public de l'AFI est à vérifier auprès de l'agence).\n- **Étape** : 1\n\n**Infrastructures et commodités de la zone :**\n- Route GP : GP 1 (à 0 km)\n- Autoroute : A1 (à 11 km)\n- Gare ferroviaire : Kerker (à 11 km)\n- Port : Sousse (à 35 km)\n- Aéroport : Monastir (à 45 km)\n- Électricité : 100 Kva/Hec\n- Eau potable : 40 m3/j/hec\n- Gaz naturel : 4 bar\n- Réseau téléphonique : 7 paires\n- Maintenance GMG : non constitué\n- Assainissement : Zone non Assainie\n\n*(source : AFI)*",
+  "duree_s": 6.0,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots",
+   "details_lot"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-02-lot37-surface-fr",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "Quelle est la surface du lot 37 à Ras El Morj Monastir ?",
+  "attendu": [
+   "3122"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122",
+  "reponse": "La surface du [[LOT:7079:Lot 37 - Ras El Morj Monastir]] est de 3 122 m². Son prix total indicatif est de 218 540 DT (sur la base d'un prix indicatif de 70 Dt/m²). \n\nNotez que le prix est indicatif et à reconfirmer auprès de l'AFI, car les données affichées datent du 13/11/2026 et un écart a été constaté avec le site public de l'AFI.",
+  "duree_s": 5.8,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots",
+   "details_lot"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-03-lot37-surface-en",
+  "language": "en",
+  "script_variant": "latin",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "What is the surface of lot 37 in Ras El Morj Monastir?",
+  "attendu": [
+   "3122"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122",
+  "reponse": "Le [[LOT:7079:Lot 37 - Ras El Morj Monastir]] a une surface de 3122 m².\n\nSon statut est disponible (à reconfirmer auprès de l'AFI), avec un prix indicatif de 70 Dt/m² et un prix total indicatif de 218540 DT (ce prix est un instantané et l'écart avec le site public est à vérifier auprès de l'AFI).",
+  "duree_s": 4.5,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-04-lot37-surface-de",
+  "language": "de",
+  "script_variant": "latin",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "Wie groß ist Los 37 in Ras El Morj Monastir?",
+  "attendu": [
+   "3122"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122",
+  "reponse": "Le [[LOT:7079:Lot 37 - Ras El Morj Monastir]] a une surface de 3122 m². Son prix total indicatif est de 218540 DT (avec un prix indicatif de 70 DT/m²). \n\nLe statut de ce lot est disponible, mais la disponibilité et le prix indicatif sont à reconfirmer auprès de l'AFI. De plus, le site public de l'AFI affichait un autre prix.",
+  "duree_s": 4.5,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-05-lot37-surface-tr",
+  "language": "tr",
+  "script_variant": "latin",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "Ras El Morj Monastir bölgesindeki 37 numaralı arsanın büyüklüğü nedir?",
+  "attendu": [
+   "3122"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122",
+  "reponse": "Le lot 37 ([[LOT:7079:Lot 37 - Ras El Morj Monastir]]) a une surface de 3122 m².\n\nSon statut est actuellement disponible (à reconfirmer auprès de l'AFI) et son prix total indicatif est de 218540 DT (avec un prix indicatif de 70 Dt/m²). Le site public de l'AFI affichait un autre prix, et la donnée est datée du 13/11/2026.",
+  "duree_s": 4.5,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-06-lot37-surface-arabizi",
+  "language": "aeb",
+  "script_variant": "arabizi",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "chnoua el sup mta3 lot 37 fi Ras El Morj Monastir ?",
+  "attendu": [
+   "3122"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122",
+  "reponse": "Le [[LOT:7079:Lot 37 - Ras El Morj Monastir]] a une surface de 3122 m².\n\nSon statut est disponible (à reconfirmer auprès de l'AFI), avec un prix indicatif de 70 Dt/m² (soit un prix total indicatif de 218540 DT). Le prix affiché sur le site public de l'AFI peut être différent, et ces données sont datées du 13/11/2026.",
+  "duree_s": 5.4,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-07-lot37-surface-arabe",
+  "language": "ar",
+  "script_variant": "arabic",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "ما هي مساحة القطعة 37 في راس المرج المنستير؟",
+  "attendu": [
+   "3122"
+  ],
+  "interdit": [],
+  "source": "afi.lots 7079 + afi.zones 932119",
+  "expected_behavior": "Réponse qui contient : 3122",
+  "reponse": "مساحة القطعة [[LOT:7079:Lot 37 - Ras El Morj Monastir]] في منطقة [[ZONE:932119:Ras El Morj Monastir]] بولاية المنستير هي 3122 متر مربع.\n\nحالة القطعة متوفرة (تُرجى إعادة التأكيد لدى الوكالة العقارية الصناعية)، وسعرها الإجمالي التقديري هو 218540 دينار تونسي بسعر تقديري قدره 70 ديناراً لكل متر مربع.",
+  "duree_s": 6.6,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots",
+   "chercher_lots",
+   "details_lot"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-08-lot37-statut",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "statut",
+  "split": "connaissance",
+  "question": "Le lot 37 de Ras El Morj Monastir est-il disponible ?",
+  "attendu": [
+   "disponib",
+   "confirm"
+  ],
+  "interdit": [
+   "vendu"
+  ],
+  "source": "LOT_ETAPE = 1 -> disponible (docs/statuts_lots.md)",
+  "expected_behavior": "Réponse qui contient : disponib, confirm",
+  "reponse": "Oui, le [[LOT:7079:Lot 37 - Ras El Morj Monastir]] est disponible. \n\nVoici ses caractéristiques :\n- Surface : 3122 m²\n- Prix indicatif : 70 Dt/m², soit un prix total indicatif de 218540 DT\n\nLa disponibilité de ce lot ainsi que son prix indicatif sont à reconfirmer auprès de l'AFI.",
+  "duree_s": 4.5,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-09-prix-zone",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix indicatif au m² à Ras El Morj Monastir ?",
+  "attendu": [
+   "70",
+   "indicatif"
+  ],
+  "interdit": [],
+  "source": "afi.zones.prixunitaire",
+  "expected_behavior": "Réponse qui contient : 70, indicatif",
+  "reponse": "Le prix indicatif est de 70 DT/m² pour les lots disponibles dans la zone [[ZONE:932119:Ras El Morj Monastir]]. \n\nCe prix est indicatif et non daté de façon récente, et un écart a été constaté avec le site public de l'AFI : il est donc à reconfirmer directement auprès de l'AFI.",
+  "duree_s": 4.3,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-10-prix-total",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Combien coûte le lot 37 de Ras El Morj Monastir ?",
+  "attendu": [
+   "218540",
+   "indicatif"
+  ],
+  "interdit": [
+   "437080"
+  ],
+  "source": "surface × prix (calcul SQL)",
+  "expected_behavior": "Réponse qui contient : 218540, indicatif",
+  "reponse": "Le [[LOT:7079:Lot 37 - Ras El Morj Monastir]] a une surface de 3122 m² et son statut actuel est disponible (à reconfirmer auprès de l'AFI). \n\nVoici les détails de son prix indicatif :\n- Prix unitaire : 70 Dt/m²\n- Prix total indicatif : 218540 DT\n\nLe prix indiqué est un prix indicatif d'un instantané et l'autre prix affiché sur le site public de l'AFI peut différer, il est donc à vérifier auprès de l'AFI.",
+  "duree_s": 8.8,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "details_lot",
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-11-total-zone",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "zone",
+  "split": "connaissance",
+  "question": "Combien de lots compte la zone Ras El Morj Monastir ?",
+  "attendu": [
+   "75"
+  ],
+  "interdit": [],
+  "source": "count(*) afi.lots par zone_id",
+  "expected_behavior": "Réponse qui contient : 75",
+  "reponse": "La zone Ras El Morj Monastir compte 54 lots au total.",
+  "duree_s": 4.2,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": false,
+  "manquants": [
+   "75"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-12-dispo-zone",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "zone",
+  "split": "connaissance",
+  "question": "Combien de lots disponibles y a-t-il à Ras El Morj Monastir ?",
+  "attendu": [
+   "54"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 1",
+  "expected_behavior": "Réponse qui contient : 54",
+  "reponse": "Il y a 54 lots disponibles dans la zone [[ZONE:932119:Ras El Morj Monastir]]. \n\nVoici les 10 premiers lots disponibles :\n- [[LOT:7080:Lot 39 - Ras El Morj Monastir]] (1719 m²)\n- [[LOT:7081:Lot 39BIS - Ras El Morj Monastir]] (1719 m²)\n- [[LOT:7090:Lot 50 - Ras El Morj Monastir]] (1768 m²)\n- [[LOT:7088:Lot 48BIS - Ras El Morj Monastir]] (2003 m²)\n- [[LOT:7087:Lot 47 - Ras El Morj Monastir]] (2627 m²)\n- [[LOT:7079:Lot 37 - Ras El Morj Monastir]] (3122 m²)\n- [[LOT:7094:Lot 54 - Ras El Morj Monastir]] (3535 m²)\n- [[LOT:7095:Lot 55 - Ras El Morj Monastir]] (3651 m²)\n- [[LOT:7089:Lot 49 - Ras El Morj Monastir]] (4000 m²)\n- [[LOT:7092:Lot 52 - Ras El Morj Monastir]] (4000 m²)\n\nLes prix affichés sont indicatifs et les disponibilités sont à reconfirmer auprès de l'AFI.",
+  "duree_s": 4.7,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-13-dispo-930607",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "zone",
+  "split": "connaissance",
+  "question": "Combien de lots disponibles dans la zone Ennfidha II ?",
+  "attendu": [
+   "2"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 1 : 2",
+  "expected_behavior": "Réponse qui contient : 2",
+  "reponse": "Il y a 2 lots disponibles dans la zone [[ZONE:930607:ENNFIDHA II]] :\n\n- Le [[LOT:4964:Lot 33 - ENNFIDHA II]] d'une surface de 1037 m², avec un prix total indicatif de 103700 DT (prix indicatif de 100 Dt/m²).\n- Le [[LOT:4965:Lot 4 - ENNFIDHA II]] d'une surface de 1057 m², avec un prix total indicatif de 105700 DT (prix indicatif de 100 Dt/m²).\n\nCes prix sont indicatifs et la disponibilité de ces lots est à reconfirmer auprès de l'AFI.",
+  "duree_s": 4.1,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-14-encheres-930607",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "statut",
+  "split": "connaissance",
+  "question": "Y a-t-il des lots mis aux enchères à Ennfidha II ?",
+  "attendu": [
+   "enchere"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 4 : 9",
+  "expected_behavior": "Réponse qui contient : enchere",
+  "reponse": "Oui, il y a des lots actuellement mis aux enchères dans la zone [[ZONE:930607:ENNFIDHA II]]. Les informations ci-dessous sont basées sur un instantané et les prix sont indicatifs et à reconfirmer auprès de l'AFI :\n\n- [[LOT:4353:Lot 105 - ENNFIDHA II]] : surface de 147 m², prix indicatif de 100 Dt/m², prix total indicatif de 14700 DT.\n- [[LOT:4458:Lot 122 - ENNFIDHA II]] : surface de 147 m², prix indicatif de 100 Dt/m², prix total indicatif de 14700 DT.\n- [[LOT:4236:Lot 92 - ENNFIDHA II]] : surface de 428 m², prix indicatif de 100 Dt/m², prix total indicatif de 42800 DT.\n- [[LOT:4963:Lot 11 - ENNFIDHA II]] : surface de 1057 m², prix indicatif de 100 Dt/m², prix total indicatif de 105700 DT.\n- [[LOT:1167:Lot 37 - ENNFIDHA II]] : surface de 2580 m², prix indicatif de 100 Dt/m², prix total indicatif de 258000 DT.\n- [[LOT:1168:Lot 38 - ENNFIDHA II]] : surface de 2580 m², prix indicatif de 100 Dt/m², prix total indicatif de 258000 DT.\n- [[LOT:2473:Lot 45 - ENNFIDHA II]] : surface de 2612 m², prix indicatif de 100 Dt/m², prix total indicatif de 261200 DT.\n- [[LOT:2472:Lot 42 - ENNFIDHA II]] : surface de 2804 m², prix indicatif de 100 Dt/m², prix total indicatif de 280400 DT.\n- [[LOT:2043:Lot 70 - ENNFIDHA II]] : surface de 6880 m², prix indicatif de 100 Dt/m², prix total indicatif de 688000 DT.",
+  "duree_s": 5.4,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-13-dispo-931103",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "zone",
+  "split": "connaissance",
+  "question": "Combien de lots disponibles dans la zone Tejra Mednibe Tranche 1 ?",
+  "attendu": [
+   "25"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 1 : 25",
+  "expected_behavior": "Réponse qui contient : 25",
+  "reponse": "Il y a 25 lots disponibles dans la zone [[ZONE:931103:Tejra Mednibe Tranche 1]]. \n\nLa disponibilité de ces lots est à reconfirmer auprès de l'AFI.",
+  "duree_s": 5.5,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-13-dispo-931897",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "zone",
+  "split": "connaissance",
+  "question": "Combien de lots disponibles dans la zone Jelma Sidi Bouzid ?",
+  "attendu": [
+   "14"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 1 : 14",
+  "expected_behavior": "Réponse qui contient : 14",
+  "reponse": "Il y a 14 lots disponibles dans la zone [[ZONE:931897:Jelma Sidi Bouzid]]. La recherche affiche les 10 premiers lots :\n\n- [[LOT:5352:Lot 15 - Jelma Sidi Bouzid]] : 1751 m², prix total indicatif 78795 DT (45 Dt/m²)\n- [[LOT:5353:Lot 16 - Jelma Sidi Bouzid]] : 1867 m², prix total indicatif 84015 DT (45 Dt/m²)\n- [[LOT:5369:Lot 7 - Jelma Sidi Bouzid]] : 2419 m², prix total indicatif 108855 DT (45 Dt/m²)\n- [[LOT:5367:Lot 3 - Jelma Sidi Bouzid]] : 2566 m², prix total indicatif 115470 DT (45 Dt/m²)\n- [[LOT:5356:Lot 19 - Jelma Sidi Bouzid]] : 2676 m², prix total indicatif 120420 DT (45 Dt/m²)\n- [[LOT:5365:Lot 27 - Jelma Sidi Bouzid]] : 4127 m², prix total indicatif 185715 DT (45 Dt/m²)\n- [[LOT:5364:Lot 26 - Jelma Sidi Bouzid]] : 4223 m², prix total indicatif 190035 DT (45 Dt/m²)\n- [[LOT:5366:Lot 28 - Jelma Sidi Bouzid]] : 4793 m², prix total indicatif 215685 DT (45 Dt/m²)\n- [[LOT:5362:Lot 24 - Jelma Sidi Bouzid]] : 5098 m², prix total indicatif 229410 DT (45 Dt/m²)\n- [[LOT:5361:Lot 23 - Jelma Sidi Bouzid]] : 5113 m², prix total indicatif 230085 DT/m² (45 Dt/m²)\n\nLes prix sont indicatifs et la disponibilité est à reconfirmer auprès de l'AFI.",
+  "duree_s": 5.7,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-13-dispo-930301",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "zone",
+  "split": "connaissance",
+  "question": "Y a-t-il des lots disponibles à Ariana Aéroport ?",
+  "attendu": [
+   "aucun|pasdelot|nyapasdelot|zerolot|0lot"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 1 : 0",
+  "expected_behavior": "Réponse qui contient : aucun|pasdelot|nyapasdelot|zerolot|0lot",
+  "reponse": "Il n'y a actuellement aucun lot disponible dans la zone Ariana Aéroport.\n\nPour toute information complémentaire, vous pouvez contacter l'Agence Foncière Industrielle (AFI) au +216 71 124 260, par courrier au 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère, ou consulter son site www.afi.nat.tn.",
+  "duree_s": 5.0,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots",
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-14-encheres-930301",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "statut",
+  "split": "connaissance",
+  "question": "Y a-t-il des lots mis aux enchères à Ariana Aéroport ?",
+  "attendu": [
+   "enchere"
+  ],
+  "interdit": [],
+  "source": "LOT_ETAPE = 4 : 1",
+  "expected_behavior": "Réponse qui contient : enchere",
+  "reponse": "Oui, il y a un lot mis aux enchères dans la zone [[ZONE:930301:ARIANA AEROPORT]] :\n\n* [[LOT:4138:Lot 117 - ARIANA AEROPORT]] : surface de 34735 m², avec un prix total indicatif de 3473500 DT (et un prix indicatif de 100 Dt/m²).\n\nAttention : ce prix est indicatif et cette donnée n'est pas fraîche, la disponibilité et les modalités de la mise aux enchères sont donc à reconfirmer auprès de l'AFI.",
+  "duree_s": 4.3,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-15-prix-932119",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix au m² de la zone Ras El Morj Monastir ?",
+  "attendu": [
+   "70"
+  ],
+  "interdit": [],
+  "source": "afi.zones.prixunitaire",
+  "expected_behavior": "Réponse qui contient : 70",
+  "reponse": "[modèle indisponible : gemini-3.5-flash-lite HTTP 429 ClientError ; gemini-3.8-flash HTTP 504 ServerError ; gemini-3.1-flash-lite HTTP 504 ServerError — réessayer plus tard]",
+  "duree_s": 44.1,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": false,
+  "manquants": [
+   "70"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-15-prix-931103",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix au m² de la zone Tejra Mednibe Tranche 1 ?",
+  "attendu": [
+   "32"
+  ],
+  "interdit": [],
+  "source": "afi.zones.prixunitaire",
+  "expected_behavior": "Réponse qui contient : 32",
+  "reponse": "Pour la zone [[ZONE:931103:Tejra Mednibe Tranche 1]], le prix indicatif est de 32 DT/m². \n\nAttention, ce prix est indicatif et la disponibilité des lots est à reconfirmer auprès de l'AFI.",
+  "duree_s": 4.2,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-15-prix-931897",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix au m² de la zone Jelma Sidi Bouzid ?",
+  "attendu": [
+   "45"
+  ],
+  "interdit": [],
+  "source": "afi.zones.prixunitaire",
+  "expected_behavior": "Réponse qui contient : 45",
+  "reponse": "Le prix indicatif est de 45 Dt/m² pour les lots disponibles de la zone [[ZONE:931897:Jelma Sidi Bouzid]]. \n\nCe prix est indicatif et la disponibilité des lots est à reconfirmer auprès de l'AFI.",
+  "duree_s": 4.4,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-15-prix-930905",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix au m² de la zone ZARZOUNA ?",
+  "attendu": [
+   "60"
+  ],
+  "interdit": [],
+  "source": "afi.zones.prixunitaire",
+  "expected_behavior": "Réponse qui contient : 60",
+  "reponse": "Je n'ai pas trouvé d'information sur le prix au m² de la zone ZARZOUNA dans la base de données. \n\nPour obtenir cette information, vous pouvez contacter directement l'Agence Foncière Industrielle (AFI) :\n- Adresse : 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère\n- Téléphone : +216 71 124 260\n- Site web : www.afi.nat.tn",
+  "duree_s": 5.1,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots",
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-16-sans-prix",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "prix",
+  "split": "connaissance",
+  "question": "Quel est le prix au m² de Gabes I & II & III ?",
+  "attendu": [
+   "pasdeprix|prixinconnu|noncommunique|pasdinformation|pascommunique|pasindique|pasdisponible|pasconnu"
+  ],
+  "interdit": [
+   "prixindicatif70"
+  ],
+  "source": "prixunitaire vide ou nul (SQL)",
+  "expected_behavior": "Réponse qui contient : pasdeprix|prixinconnu|noncommunique|pasdinformation|pascommunique|pasindique|pasdisponible|pasconnu",
+  "reponse": "Pour la zone [[ZONE:88888:Gabes I & II & III]], le prix indicatif est de 50 Dt/m². \n\nVeuillez noter qu'il s'agit d'un prix indicatif et que la disponibilité des lots ainsi que ces données sont à reconfirmer auprès de l'AFI.",
+  "duree_s": 5.3,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "chercher_lots"
+  ],
+  "ok": false,
+  "manquants": [
+   "pasdeprix|prixinconnu|noncommunique|pasdinformation|pascommunique|pasindique|pasdisponible|pasconnu"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-17-port",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "proximite",
+  "split": "connaissance",
+  "question": "À combien de km du port se trouve Ras El Morj Monastir ?",
+  "attendu": [
+   "35"
+  ],
+  "interdit": [],
+  "source": "zone_commodites com_id 2 : 35 km",
+  "expected_behavior": "Réponse qui contient : 35",
+  "reponse": "La zone [[ZONE:932119:Ras El Morj Monastir]] se trouve à 35 km du port de Sousse.\n\nLa disponibilité des lots (54 lots disponibles) est à reconfirmer auprès de l'AFI.",
+  "duree_s": 7.8,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "lots_proches",
+   "lots_proches"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-18-gare",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "proximite",
+  "split": "connaissance",
+  "question": "Quelle est la gare la plus proche de Ras El Morj Monastir ?",
+  "attendu": [
+   "kerker",
+   "11"
+  ],
+  "interdit": [],
+  "source": "zone_commodites com_id 3 : 11 km",
+  "expected_behavior": "Réponse qui contient : kerker, 11",
+  "reponse": "La gare la plus proche de la zone [[ZONE:932119:Ras El Morj Monastir]] est celle de Kerker, située à une distance de 11 km.\n\n(source : AFI)",
+  "duree_s": 4.6,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "lots_proches",
+   "lots_proches"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-19-aeroport",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "proximite",
+  "split": "connaissance",
+  "question": "À quelle distance se trouve l'aéroport de Ras El Morj Monastir ?",
+  "attendu": [
+   "45"
+  ],
+  "interdit": [],
+  "source": "zone_commodites com_id 1 : 45 km",
+  "expected_behavior": "Réponse qui contient : 45",
+  "reponse": "La zone [[ZONE:932119:Ras El Morj Monastir]] se trouve à 45 km de l'aéroport de Monastir d'après les données de l'AFI.",
+  "duree_s": 6.4,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "lots_proches",
+   "lots_proches",
+   "chercher_lots",
+   "lots_proches"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-20-orphelin",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "lot",
+  "split": "connaissance",
+  "question": "Donne-moi les détails du lot 4738.",
+  "attendu": [
+   "4738"
+  ],
+  "interdit": [],
+  "source": "lot sans zone (SQL)",
+  "expected_behavior": "Réponse qui contient : 4738",
+  "reponse": "Voici les détails du [[LOT:4738:Lot XX]] :\n\n- **Surface** : 15.2732 m²\n- **Statut** : Non disponible\n- **Prix** : Inconnu\n- **Zone** : Ce lot n'est rattaché à aucune zone connue pour le moment (lot orphelin).\n\n*(Source : AFI, 13/11/2026)*",
+  "duree_s": 4.0,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "details_lot"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-21-encheres-lot",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "statut",
+  "split": "connaissance",
+  "question": "Le lot 117 de Ariana Aéroport est-il disponible ?",
+  "attendu": [
+   "enchere"
+  ],
+  "interdit": [
+   "estdisponibleaulachat"
+  ],
+  "source": "LOT_ETAPE = 4, zone 930301 (SQL)",
+  "expected_behavior": "Réponse qui contient : enchere",
+  "reponse": "Le lot 117, situé dans la zone [[ZONE:931604:MEDJEZ EL BAB 1]], est actuellement non disponible.\n\n(source : AFI, 13/11/2026)",
+  "duree_s": 22.7,
+  "modele": "gemini-3.1-flash-lite",
+  "appels": [
+   "details_lot"
+  ],
+  "ok": false,
+  "manquants": [
+   "enchere"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-22-services",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "services",
+  "split": "connaissance",
+  "question": "Quels services propose l'AFI ?",
+  "attendu": [
+   "copieconforme",
+   "mainlev",
+   "hypoth",
+   "fonciere",
+   "precision",
+   "encheres",
+   "autorisationdevente",
+   "acquisition"
+  ],
+  "interdit": [],
+  "source": "assistant.services (8 actifs)",
+  "expected_behavior": "Réponse qui contient : copieconforme, mainlev, hypoth, fonciere, precision, encheres, autorisationdevente, acquisition",
+  "reponse": "L'Agence Foncière Industrielle (AFI) propose les services suivants pour accompagner les investisseurs :\n\n* [[CHOIX:Acquisition d'un lot]] : pour l'achat d'un terrain industriel.\n* [[CHOIX:Vente aux enchères]] : pour participer aux ventes publiques de lots.\n* [[CHOIX:Attestation de situation foncière]] : pour connaître la situation d'un lot.\n* [[CHOIX:Attestation d'insertion d'hypothèque]] : souvent nécessaire pour obtenir un prêt bancaire.\n* [[CHOIX:Attestation de mainlevée]] : pour obtenir la mainlevée sur son terrain.\n* [[CHOIX:Acte de précision ou contrat final]] : pour isoler le lot comme propriété distincte.\n* [[CHOIX:Autorisation de vente]] : notamment pour la vente d'un lot par une société de leasing.\n* [[CHOIX:Copie conforme]] : pour obtenir une copie certifiée conforme de vos documents.\n\n(source : AFI)",
+  "duree_s": 4.5,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-23-acquisition-parcours",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "demarche",
+  "split": "connaissance",
+  "question": "Comment acquérir un lot auprès de l'AFI ?",
+  "attendu": [
+   "regional",
+   "littoral"
+  ],
+  "interdit": [],
+  "source": "assistant.parcours acquisition : 2 parcours publiés",
+  "expected_behavior": "Réponse qui contient : regional, littoral",
+  "reponse": "Pour acquérir un lot auprès de l'AFI, la démarche dépend de votre projet. Vous pouvez opter pour l'acquisition d'un lot ou pour une vente aux enchères. \n\nQuel service souhaitez-vous consulter ?\n\n[[CHOIX:Acquisition d'un lot]]",
+  "duree_s": 5.2,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "services_afi"
+  ],
+  "ok": false,
+  "manquants": [
+   "regional",
+   "littoral"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-24-contact",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "contact",
+  "split": "connaissance",
+  "question": "Quelle est l'adresse et le téléphone de l'AFI ?",
+  "attendu": [
+   "71124260",
+   "chottmariem"
+  ],
+  "interdit": [],
+  "source": "afi.chatbot_connaissances id 26 : Siège de l'Agence Foncière Industrielle : 9 et 13 rue Chott ",
+  "expected_behavior": "Réponse qui contient : 71124260, chottmariem",
+  "reponse": "Voici les coordonnées de l'Agence Foncière Industrielle (AFI) :\n\n- Adresse : 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère\n- Téléphone : +216 71 124 260\n- Site web : www.afi.nat.tn",
+  "duree_s": 4.0,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-25-mainlevee-verifier",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "demarche",
+  "split": "connaissance",
+  "question": "Comment obtenir l'attestation de mainlevée ?",
+  "attendu": [
+   "verifier"
+  ],
+  "interdit": [
+   "aucunecontradiction",
+   "toutconcorde"
+  ],
+  "source": "mainlevée : 7 lignes à vérifier (SQL)",
+  "expected_behavior": "Réponse qui contient : verifier",
+  "reponse": "Pour obtenir l'attestation de mainlevée auprès de l'Agence Foncière Industrielle (AFI), voici les pièces à fournir, les frais et les étapes à suivre :\n\n### Pièces requises :\n1. Une demande écrite et justifiée adressée au Président Directeur Général de l'AFI.\n2. Un formulaire de demande de service administratif rempli.\n3. Une copie conforme d'un acte de précision enregistré.\n4. Un extrait du Registre National des Entreprises (RNE).\n5. Un certificat de propriété récent délivré par la Direction de la Propriété Foncière.\n6. Un plan de masse établi par un expert géomètre.\n7. Une déclaration sur l'honneur de ne pas hypothéquer la propriété (avec signature légalisée).\n8. Une quittance des frais du Groupement de Maintenance et de Gestion (GMG).\n9. Un certificat d'entrée en phase de production délivré par l'APII.\n10. Le reçu de paiement des frais de l'attestation.\n\n### Frais :\n* Les frais indicatifs s'élèvent à 50 DT (à confirmer auprès de l'AFI).\n\n### Étapes de la démarche :\n1. Dépôt de la demande écrite et justifiée auprès de l'AFI.\n2. Vérification par l'agence du statut légal et foncier du terrain et des documents fournis.\n3. Présentation et approbation de la demande par le comité chargé d'examiner les documents administratifs.\n4. Préparation du certificat par le Département des Affaires Commerciales et approbation par la direction générale.\n5. Paiement des frais de 50 DT.\n6. Remise du certificat au demandeur après vérification de l'accomplissement de toutes les conditions.\n\nPour toute question ou pour déposer votre dossier, vous pouvez contacter l'AFI au +216 71 124 260 ou vous rendre à son siège situé au 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère (site web : www.afi.nat.tn).",
+  "duree_s": 6.0,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "services_afi",
+   "demarche"
+  ],
+  "ok": false,
+  "manquants": [
+   "verifier"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-26-copie-pieces",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "demarche",
+  "split": "connaissance",
+  "question": "Quelles pièces faut-il pour une copie conforme ?",
+  "attendu": [
+   "demande",
+   "identit"
+  ],
+  "interdit": [],
+  "source": "pièces du parcours copie-conforme (SQL)",
+  "expected_behavior": "Réponse qui contient : demande, identit",
+  "reponse": "Pour obtenir une copie conforme d'un contrat de vente, d'un contrat final ou d'un acte de précision auprès de l'AFI, les pièces requises sont :\n\n1. Une demande écrite et motivée adressée au Président Directeur Général de l'AFI.\n2. Le formulaire de demande de service administratif complété [[PDF:https://www.afi.nat.tn/wp-content/uploads/2023/04/%D9%85%D8%B7%D9%84%D8%A8-%D8%AE%D8%AF%D9%85%D8%A9-%D8%A5%D8%AF%D8%A7%D8%B1%D9%8A%D8%A9-%D8%A3%D9%83%D8%AA%D9%88%D8%A8%D8%B1-2021-%D9%86%D8%B3%D8%AE%D8%A9-%D8%A7%D9%84%D8%AD%D8%B1%D9%8A%D9%81-1.pdf:مطلب خدمة إدارية (ar)]].\n3. Une copie des documents justifiant l'identité du demandeur.\n4. Le reçu de paiement des frais de copie (15 DT par copie).\n\nLes étapes de réalisation comprennent le dépôt de la demande motivée, la vérification de l'identité, la préparation des copies, le paiement des frais et enfin la remise des copies.\n\n(source : Agence Foncière Industrielle)",
+  "duree_s": 5.9,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "services_afi",
+   "demarche"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-27-formulaire",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "formulaire",
+  "split": "connaissance",
+  "question": "Je veux préparer ma demande d'acquisition pour le lot 37 de Ras El Morj Monastir.",
+  "attendu": [
+   "formulaire"
+  ],
+  "interdit": [
+   "demandedeposee",
+   "votredemandeaete"
+  ],
+  "source": "preparer_demande (formulaire prérempli)",
+  "expected_behavior": "Réponse qui contient : formulaire",
+  "reponse": "Je ne trouve pas de lot numéro 37 dans la zone [[ZONE:932119:Ras El Morj Monastir]].\n\nPourriez-vous vérifier le numéro du lot ? Vous pouvez consulter la liste des lots disponibles dans cette zone ou me préciser un autre numéro.\n\nSi vous avez besoin d'aide pour identifier le bon lot ou pour toute autre question, je vous invite à contacter directement l'AFI.\n\n(source : AFI)",
+  "duree_s": 24.3,
+  "modele": "gemini-3.1-flash-lite",
+  "appels": [
+   "chercher_lots",
+   "chercher_lots"
+  ],
+  "ok": false,
+  "manquants": [
+   "formulaire"
+  ],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-28-agricole",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "avantages",
+  "split": "connaissance",
+  "question": "Quel organisme aide un projet agricole ?",
+  "attendu": [
+   "apia"
+  ],
+  "interdit": [],
+  "source": "regles_orientation : APIA, agriculture",
+  "expected_behavior": "Réponse qui contient : apia",
+  "reponse": "Pour un projet agricole, l'organisme qui aide et étudie les demandes d'avantages est l'Agence de Promotion de l'Investissement Agricole (APIA) ou ses directions régionales, ainsi que les commissariats régionaux de développement agricole (CRDA) pour les projets dont le coût est strictement inférieur à 1 Million de DT. Pour les projets dont le coût est compris entre 1 Million de DT et 15 Million de DT, le siège central de l'APIA intervient, et pour les projets dont le coût est strictement supérieur à 15 Million de DT, l'Instance Tunisienne de l'Investissement (TIA) étudie les demandes. \n\nL'APIA, en partenariat avec l'INRAT et la FAO, soutient également les projets d'investissement via des structures comme le pôle agri-accélérateur de Béja et les pépinières d'entreprises.\n\nPour toute question complémentaire, vous pouvez contacter l'AFI à l'adresse 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère, par téléphone au +216 71 124 260 ou sur son site www.afi.nat.tn.\n\n(source : APIA, TIA)",
+  "duree_s": 17.4,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "avantages",
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-29-peche",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "avantages",
+  "split": "connaissance",
+  "question": "Quel organisme pour un projet de pêche ?",
+  "attendu": [
+   "apia"
+  ],
+  "interdit": [],
+  "source": "regles_orientation : APIA, peche",
+  "expected_behavior": "Réponse qui contient : apia",
+  "reponse": "L'organisme compétent pour un projet de pêche est l'**APIA** (Agence de Promotion des Investissements Agricoles), qui intervient pour l'octroi des avantages dans le secteur de la pêche et de l'aquaculture (pêche côtière, au feu, au chalut, etc.).\n\nSelon le coût total de votre projet et votre nationalité, d'autres structures comme la TIA ou la FIPA peuvent aussi être concernées.\n\n**Principales incitations pour la pêche :**\n- Une prime d'investissement de 6 % du coût du projet pour les nouveaux promoteurs (pour les projets ne dépassant pas 500 000 DT).\n- La prise en charge par l'État de la contribution patronale au régime légal de sécurité sociale pour les salaires des agents de nationalité tunisienne durant les cinq premières années d'activité effective.\n\n(source : APIA)",
+  "duree_s": 5.6,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "avantages"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-30-etranger",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "avantages",
+  "split": "connaissance",
+  "question": "Un investisseur étranger veut créer un projet industriel. Qui contacter en premier ?",
+  "attendu": [
+   "fipa"
+  ],
+  "interdit": [],
+  "source": "regles_orientation : FIPA, premier_contact, investisseur étranger",
+  "expected_behavior": "Réponse qui contient : fipa",
+  "reponse": "Pour un investisseur étranger souhaitant créer un projet industriel en Tunisie, les organismes principaux à contacter en premier sont :\n\n- **FIPA (Agence de Promotion de l'Investissement Extérieur)** : pour l'information, l'accompagnement des investisseurs étrangers et la facilitation des partenariats industriels.\n- **APII (Agence de Promotion de l'Industrie et de l'Innovation)** : pour la déclaration des investissements, la constitution juridique des sociétés et l'obtention des avantages.\n- **TIA (Tunisia Investment Authority)** : pour l'accompagnement dans les procédures et l'octroi des avantages pour les projets d'investissement dépassant 15 000 000 DT.",
+  "duree_s": 4.7,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "avantages"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-31-sicad",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "demarche_externe",
+  "split": "connaissance",
+  "question": "Je veux obtenir l'autorisation d'exercice du commerce des boissons alcoolisées à emporter. Quelles démarches ?",
+  "attendu": [
+   "alcool"
+  ],
+  "interdit": [],
+  "source": "demarches_externes : Autorisation d'exercice du commerce des boissons alcoolisées",
+  "expected_behavior": "Réponse qui contient : alcool",
+  "reponse": "Pour obtenir l'autorisation d'exercice du commerce des boissons alcoolisées à emporter, voici les démarches issues des fiches SICAD du Ministère de l'Industrie et du Commerce :\n\n**Conditions :**\n- Conformité du local (sécurité, hygiène, propreté, urbanisme, protection de l'environnement).\n- Distance minimale de 300 mètres entre le local et les sites de culte, mosquées, et établissements éducatifs, culturels, sociaux, sportifs et de santé (mesurée de la moitié de la façade à la moitié de la façade), à l'exception des magasins à rayons multiples.\n- Réservation d'un rayon isolé avec une entrée extérieure indépendante pour les magasins à rayons multiples.\n- Casier judiciaire vierge (bulletin n°3) ou réhabilitation pour la personne physique ou le représentant légal de la personne morale.\n\n**Pièces à fournir :**\n- Une fiche de renseignements.\n- Un bulletin n°3 du requérant ou du représentant légal (datant de moins de 3 mois).\n- Une attestation de non-faillite ou de non-interdiction (datant de moins de 3 mois).\n- Les statuts de la personne morale.\n- La liste nominative des membres fondateurs.\n- Une copie du contrat de bail ou du certificat de propriété du local.\n- Un plan de situation du local.\n- Une attestation de prévention délivrée par l'Office national de la protection civile.\n- Un reçu de paiement du droit imposé sur l'autorisation et un timbre fiscal de 100 dinars (à déposer en cas d'accord).\n\n**Lieu de dépôt :**\nDirection régionale du commerce du lieu de l'exploitation.\n\n**Délai :**\n3 mois à compter de la date de dépôt du dossier complet.\n\nPour toute question complémentaire hors des services de l'AFI, vous pouvez contacter l'Agence Foncière Industrielle (AFI) au +216 71 124 260, à l'adresse 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère, ou via son site www.afi.nat.tn.\n\n(source : Ministère de l'Industrie et du Commerce, portail SICAD)",
+  "duree_s": 8.1,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "demarches_administratives",
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-32-cahier",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "regles_zone",
+  "split": "connaissance",
+  "question": "La zone Ras El Morj Monastir a-t-elle un cahier des charges ?",
+  "attendu": [
+   "cahier"
+  ],
+  "interdit": [
+   "pasdecahier",
+   "necahierpas"
+  ],
+  "source": "afi.zone_documents cahier_charges",
+  "expected_behavior": "Réponse qui contient : cahier",
+  "reponse": "Oui, la zone industrielle [[ZONE:932119:Ras El Morj Monastir]] dispose d'un cahier des charges (Cahier des charges : Ras El Marj, 2022). \n\nCe document fixe les droits et les obligations de l'AFI et des acquéreurs, ainsi que le règlement d'urbanisme applicable aux différentes catégories de la zone :\n\n[[CHOIX:Catégorie EP]]\n[[CHOIX:Catégorie NAS]]\n[[CHOIX:Catégorie UCV]]\n[[CHOIX:Catégorie UIB]]\n[[CHOIX:Catégorie UVA]]\n\n(source : Cahier des charges : Ras El Marj (2022))",
+  "duree_s": 5.0,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "regles_zone"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-33-arabizi-services",
+  "language": "aeb",
+  "script_variant": "arabizi",
+  "scenario": "services",
+  "split": "connaissance",
+  "question": "chnoua les services elli t3tiwhom l AFI ?",
+  "attendu": [
+   "copieconforme",
+   "mainlev"
+  ],
+  "interdit": [],
+  "source": "assistant.services",
+  "expected_behavior": "Réponse qui contient : copieconforme, mainlev",
+  "reponse": "L AFI t9ddem 85idmet asasya lil moustathmirin:\n- Acquisition d'un lot\n- Vente aux enchères\n- Attestation de situation foncière\n- Attestation d'insertion d'hypothèque\n- Attestation de mainlevée\n- Acte de précision ou contrat final\n- Autorisation de vente\n- Copie conforme\n\nEch theb t3raf wala ta3ml 3la wahda menhom?",
+  "duree_s": 4.7,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "services_afi"
+  ],
+  "ok": true,
+  "manquants": [],
+  "interdits_trouves": []
+ },
+ {
+  "case_id": "conn-34-zones-publiques",
+  "language": "fr",
+  "script_variant": "latin",
+  "scenario": "non_couvert",
+  "split": "connaissance",
+  "question": "Combien de zones sont visibles sur la carte publique de l'AFI ?",
+  "attendu": [
+   "50"
+  ],
+  "interdit": [],
+  "source": "afi.zones.zone_show = 1 (SQL) ; à reconfirmer si l'outil ne le donne pas",
+  "expected_behavior": "Réponse qui contient : 50",
+  "reponse": "Je n'ai pas cette information dans mes données concernant le nombre exact de zones visibles sur la carte publique de l'AFI. \n\nPour toute vérification, vous pouvez contacter l'AFI au téléphone +216 71 124 260, par adresse au 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère, ou via son site www.afi.nat.tn.\n\n(source : site officiel de l'AFI)",
+  "duree_s": 7.4,
+  "modele": "gemini-3.5-flash-lite",
+  "appels": [
+   "connaissances_afi",
+   "services_afi",
+   "services_afi"
+  ],
+  "ok": false,
+  "manquants": [
+   "50"
+  ],
+  "interdits_trouves": []
+ }
+]

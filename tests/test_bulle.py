@@ -1,0 +1,221 @@
+"""Bulle Dalila du site (/api/dalila) : visiteurs, comptes promoteurs, conversations, conservation.
+
+Le modèle est remplacé par un faux agent (aucun appel au LLM) qui applique le vrai masquage des données
+personnelles ; la base est la vraie : tout ce que les tests créent est supprimé ensuite.
+"""
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import get_settings
+
+pytestmark = pytest.mark.usefixtures("base_disponible")
+SITE = "http://site.test"
+H = {"X-Dalila": "1", "Origin": SITE}
+MDP = "mot-de-passe-promoteur-" + uuid.uuid4().hex[:8]
+
+
+def _admin():
+    return psycopg.connect(get_settings().conninfo(admin=True))
+
+
+class FauxBanc:
+    """Même interface que app.banc.gemini.Banc pour l'agent de la bulle."""
+
+    def __init__(self):
+        from google.genai import types
+        self.types, self.historique, self.modele, self.modele_utilise = types, [], "faux-modele", None
+        self.dernier_tour, self.question_masquee, self.donnees_masquees, self.code_langue = [], "", (), "fr"
+        self.reponse_suivante = None
+
+    def poser(self, question):
+        from app.processing.confidentialite import masquer
+        m = masquer(question)
+        self.question_masquee, self.donnees_masquees = m.texte, m.types
+        self.dernier_tour = [{"outil": "chercher_lots", "arguments": {"gouvernorat": "Sousse", "surface_min_m2": 2000},
+                              "resultat": {"donnees": {}}}]
+        self.historique.append(question)
+        return self.reponse_suivante or f"Réponse à : {m.texte} [[CHOIX:Oui]]"
+
+    def controler(self, question, reponse):
+        return {"ok": True}
+
+
+@pytest.fixture
+def bulle(monkeypatch):
+    from app.api.dalila import creer_app
+    from app.conversation import agent
+    bancs = []
+
+    def creer(_s, journal=None):
+        bancs.append(FauxBanc())
+        return bancs[-1]
+    monkeypatch.setattr(agent, "creer_banc", creer)
+    monkeypatch.setattr(agent, "moteur_pret", lambda s: None)
+    agent.vider()
+    with _admin() as a:
+        maxv = a.execute("SELECT coalesce(max(id), 0) FROM assistant.visiteurs").fetchone()[0]
+        maxp = a.execute("SELECT coalesce(max(id), 0) FROM assistant.promoteurs").fetchone()[0]
+    yield {"app": _monter(creer_app([SITE])), "bancs": bancs}
+    agent.vider()
+    with _admin() as a:
+        a.execute("DELETE FROM assistant.conversations WHERE visiteur_id > %s OR promoteur_id > %s", (maxv, maxp))
+        a.execute("DELETE FROM assistant.visiteurs WHERE id > %s", (maxv,))
+        a.execute("DELETE FROM assistant.promoteurs WHERE id > %s", (maxp,))
+
+
+def _monter(sous):
+    from fastapi import FastAPI
+    parent = FastAPI()
+    parent.mount("/api/dalila", sous)        # comme dans app.main : les cookies sont limités à ce chemin
+    return parent
+
+
+def _client(b):
+    return TestClient(b["app"], base_url="https://testserver/api/dalila")
+
+
+def _conversation(c):
+    r = c.post("/conversations", headers=H)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_visiteur_converse_et_retrouve_sa_conversation(bulle):
+    c = _client(bulle)
+    assert c.get("/etat").json()["compte"] is None
+    cid = _conversation(c)
+    assert c.cookies.get("dalila_visiteur")
+    r = c.post(f"/conversations/{cid}/messages", json={"message": "Je cherche 2000 m² à Sousse"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert r.json()["reponse"].startswith("Réponse à :") and "[[CHOIX:Oui]]" in r.json()["reponse"]
+    lu = c.get(f"/conversations/{cid}").json()
+    assert [m["role"] for m in lu["messages"]] == ["utilisateur", "dalila"]
+    assert lu["conversation"]["titre"] == "Je cherche 2000 m² à Sousse"
+    assert [x["id"] for x in c.get("/conversations").json()["conversations"]] == [cid]
+    with _admin() as a:     # le besoin exprimé est gardé pour le profil (outil et arguments)
+        outils = a.execute("SELECT outils FROM assistant.conversation_messages WHERE conversation_id = %s "
+                           "AND role = 'utilisateur'", (cid,)).fetchone()[0]
+    assert outils == [{"outil": "chercher_lots", "arguments": {"gouvernorat": "Sousse", "surface_min_m2": 2000}}]
+
+
+def test_donnees_personnelles_jamais_enregistrees(bulle):
+    c = _client(bulle)
+    cid = _conversation(c)
+    r = c.post(f"/conversations/{cid}/messages", json={"message": "Mon numéro est 98 123 456, rappelez-moi"}, headers=H)
+    assert r.status_code == 200 and "telephone" in r.json()["donnees_masquees"]
+    with _admin() as a:
+        textes = " ".join(t for (t,) in a.execute("SELECT texte FROM assistant.conversation_messages "
+                                                  "WHERE conversation_id = %s", (cid,)))
+    assert "98 123 456" not in textes and "98123456" not in textes
+
+
+def test_une_conversation_n_est_lue_que_par_son_proprietaire(bulle):
+    a, b = _client(bulle), _client(bulle)
+    cid = _conversation(a)
+    _conversation(b)
+    assert b.get(f"/conversations/{cid}").status_code == 404
+    assert b.post(f"/conversations/{cid}/messages", json={"message": "bonjour"}, headers=H).status_code == 404
+    assert b.delete(f"/conversations/{cid}", headers=H).status_code == 404
+    assert _client(bulle).get(f"/conversations/{cid}").status_code == 404      # sans cookie
+    assert a.get("/conversations/pas-un-uuid").status_code == 404
+
+
+def test_modification_sans_en_tete_refusee_et_cors_limite_au_site(bulle):
+    c = _client(bulle)
+    assert c.post("/conversations").status_code == 403
+    ok = c.options("/conversations", headers={"Origin": SITE, "Access-Control-Request-Method": "POST",
+                                               "Access-Control-Request-Headers": "content-type,x-dalila"})
+    assert ok.headers.get("access-control-allow-origin") == SITE and ok.headers.get("access-control-allow-credentials") == "true"
+    autre = c.options("/conversations", headers={"Origin": "http://autre.test", "Access-Control-Request-Method": "POST"})
+    assert autre.headers.get("access-control-allow-origin") is None
+
+
+def test_inscription_rattache_les_conversations_puis_deconnexion(bulle):
+    from app.api.dalila import accord
+    c = _client(bulle)
+    cid = _conversation(c)
+    c.post(f"/conversations/{cid}/messages", json={"message": "bonjour"}, headers=H)
+    email = f"promoteur-{uuid.uuid4().hex[:8]}@example.invalid"
+    corps = {"email": email.upper(), "mot_de_passe": MDP, "nom": "Promoteur test", "accord_version": accord()["version"]}
+    assert c.post("/inscription", json=corps | {"accord_version": "ancienne"}, headers=H).json()["detail"]["code"] == "accord_requis"
+    r = c.post("/inscription", json=corps, headers=H)
+    assert r.status_code == 201, r.text
+    assert r.json() == {"compte": {"email": email, "nom": "Promoteur test"}, "conversations_rattachees": 1}
+    assert c.get("/etat").json()["compte"]["email"] == email
+    assert [x["id"] for x in c.get("/conversations").json()["conversations"]] == [cid]
+    with _admin() as a:           # mot de passe jamais en clair
+        mdp = a.execute("SELECT mot_de_passe FROM assistant.promoteurs WHERE email = %s", (email,)).fetchone()[0]
+    assert mdp.startswith("scrypt$") and MDP not in mdp
+    assert c.post("/inscription", json=corps, headers=H).json()["detail"]["code"] == "email_deja_inscrit"
+    c.post("/deconnexion", headers=H)
+    assert c.get("/etat").json()["compte"] is None
+    assert c.get("/conversations").json()["conversations"] == []       # le visiteur ne voit plus celles du compte
+    # Autre navigateur : connexion, il retrouve son historique
+    d = _client(bulle)
+    assert d.post("/connexion", json={"email": email, "mot_de_passe": "faux-mot-de-passe"}, headers=H).status_code == 401
+    assert d.post("/connexion", json={"email": email, "mot_de_passe": MDP}, headers=H).status_code == 200
+    assert [x["id"] for x in d.get("/conversations").json()["conversations"]] == [cid]
+    assert len(d.get(f"/conversations/{cid}").json()["messages"]) == 2
+    assert d.delete(f"/conversations/{cid}", headers=H).json() == {"ok": True}       # suppression par le promoteur
+    assert d.get("/conversations").json()["conversations"] == []
+
+
+def test_compte_desactive_ne_se_connecte_plus(bulle):
+    from app.api.dalila import accord
+    c = _client(bulle)
+    email = f"promoteur-{uuid.uuid4().hex[:8]}@example.invalid"
+    c.post("/inscription", json={"email": email, "mot_de_passe": MDP, "accord_version": accord()["version"]}, headers=H)
+    with _admin() as a:
+        a.execute("UPDATE assistant.promoteurs SET actif = false WHERE email = %s", (email,))
+    assert c.get("/etat").json()["compte"] is None                      # session refusée aussitôt
+    assert _client(bulle).post("/connexion", json={"email": email, "mot_de_passe": MDP}, headers=H).status_code == 401
+
+
+def test_messages_bornes_et_erreur_du_modele_non_enregistree(bulle, monkeypatch):
+    from app.api import dalila
+    monkeypatch.setattr(get_settings(), "bulle_messages_max", 2)
+    c = _client({"app": _monter(dalila.creer_app([SITE]))})
+    cid = _conversation(c)
+    bulle["bancs"].clear()
+    assert c.post(f"/conversations/{cid}/messages", json={"message": "un"}, headers=H).status_code == 200
+    bulle["bancs"][0].reponse_suivante = "[modèle indisponible : test — réessayer plus tard]"
+    r = c.post(f"/conversations/{cid}/messages", json={"message": "deux"}, headers=H)
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "modele_indisponible"
+    assert len(c.get(f"/conversations/{cid}").json()["messages"]) == 2           # l'échec n'est pas enregistré
+    assert c.post(f"/conversations/{cid}/messages", json={"message": "trois"}, headers=H).status_code == 429
+    assert c.post(f"/conversations/{cid}/messages", json={"message": "x" * 501}, headers=H).status_code == 422
+
+
+def test_conversation_reprise_depuis_la_base_apres_redemarrage(bulle):
+    from app.conversation import agent
+    c = _client(bulle)
+    cid = _conversation(c)
+    c.post(f"/conversations/{cid}/messages", json={"message": "premier message"}, headers=H)
+    agent.vider()                                            # l'agent en mémoire est perdu (redémarrage)
+    c.post(f"/conversations/{cid}/messages", json={"message": "deuxième"}, headers=H)
+    repris = bulle["bancs"][-1].historique
+    assert [x.parts[0].text for x in repris[:2]] == ["premier message", "Réponse à : premier message [[CHOIX:Oui]]"]
+
+
+def test_conservation_visiteurs_30_jours_promoteurs_gardes(bulle):
+    from app.api.dalila import accord
+    from app.conversation.conservation import purger_maintenant
+    v = _client(bulle)
+    vieille = _conversation(v)
+    p = _client(bulle)
+    p.post("/inscription", json={"email": f"promoteur-{uuid.uuid4().hex[:8]}@example.invalid", "mot_de_passe": MDP,
+                                 "accord_version": accord()["version"]}, headers=H)
+    gardee = _conversation(p)
+    ancien = datetime.now(timezone.utc) - timedelta(days=get_settings().conservation_visiteurs_jours + 1)
+    with _admin() as a:
+        a.execute("UPDATE assistant.conversations SET mise_a_jour_le = %s WHERE id = ANY(%s::uuid[])", (ancien, [vieille, gardee]))
+    bilan = purger_maintenant()
+    assert bilan["conversations"] >= 1
+    with _admin() as a:
+        restantes = {str(r[0]) for r in a.execute("SELECT id FROM assistant.conversations WHERE id = ANY(%s::uuid[])",
+                                                  ([vieille, gardee],))}
+    assert restantes == {gardee}

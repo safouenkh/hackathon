@@ -66,20 +66,52 @@ def test_chercher_activite_signalee_non_filtree():
 
 
 def test_chercher_resultats_tronques():
-    r = chercher_lots(ChercherLotsEntree(limite=1))
+    r = chercher_lots(ChercherLotsEntree(gouvernorat="Monastir", limite=1))
     assert len(r.donnees.lots) == 1 and r.donnees.total_correspondants > 1
     assert C.resultats_tronques in codes(r)
 
 
 def test_chercher_statut_gris_sur_demande():
-    r = chercher_lots(ChercherLotsEntree(statuts=[StatutLot.inconnu], limite=50))
+    r = chercher_lots(ChercherLotsEntree(statuts=[StatutLot.inconnu], surface_min_m2=1, limite=50))
     assert r.donnees.lots and all(l.statut is StatutLot.inconnu for l in r.donnees.lots)
-    assert r.donnees.total_correspondants == 501      # LOT_ETAPE = 5 dans le dump
+    # Attendu indépendant : LOT_ETAPE = 5 dans le dump (501 lots), moins les 19 sans surface valide
+    assert r.donnees.total_correspondants == 482
+    assert C.statuts_melanges not in codes(r)          # un seul statut, celui demandé
 
 
 def test_chercher_ne_renvoie_jamais_de_vendu_par_defaut():
-    r = chercher_lots(ChercherLotsEntree(limite=50))
+    r = chercher_lots(ChercherLotsEntree(surface_min_m2=1, limite=50))
     assert all(l.statut is StatutLot.disponible for l in r.donnees.lots)
+    assert C.statuts_melanges not in codes(r)
+
+
+TOUS_STATUTS = [StatutLot.disponible, StatutLot.non_disponible, StatutLot.aux_encheres, StatutLot.inconnu]
+
+
+@pytest.mark.parametrize("entree", [
+    # Cas réel fr-spatial-2 (simulation DATA2 du 28/11/2026) : aucun critère, tous les statuts
+    {"limite": 10, "statuts": TOUS_STATUTS},
+    {},
+    {"activite": "textile"},                       # l'activité n'est pas filtrée : ce n'est pas un critère
+    {"surface_min_m2": 0, "statuts": TOUS_STATUTS},  # 0 ne filtre rien
+])
+def test_chercher_sans_critere_ne_liste_aucun_lot(entree):
+    r = chercher_lots(ChercherLotsEntree(**entree))
+    assert r.donnees.lots == [] and r.balises == []
+    assert C.criteres_a_preciser in codes(r)
+    assert C.aucun_resultat not in codes(r)          # rien n'a été cherché : ne pas dire « aucun lot »
+
+
+def test_chercher_statuts_melanges_comptes_par_statut():
+    r = chercher_lots(ChercherLotsEntree(zone_ids=[932119], statuts=TOUS_STATUTS, limite=50))
+    statuts = {l.statut for l in r.donnees.lots}
+    assert len(statuts) > 1
+    melange = [a for a in r.avertissements if a.code is C.statuts_melanges]
+    assert len(melange) == 1
+    # Comptes calculés par l'outil sur les lots renvoyés
+    for s in statuts:
+        n = sum(l.statut is s for l in r.donnees.lots)
+        assert f"{s.value}={n}" in melange[0].detail
 
 
 def test_chercher_pres_de_tri_par_distance():
@@ -106,6 +138,51 @@ def test_chercher_pres_de_exige_un_type_de_distance():
         ChercherLotsEntree(distance_max_km=10)
     with pytest.raises(ValueError):           # « près d'un port » sans rayon ni tri par distance
         ChercherLotsEntree(pres_de=TypeCommodite.port)
+
+
+# ---------- details_lot par numéro (28/11 : « le lot 37 » était pris pour l'identifiant 37) ----------
+
+def _sql(requete, **params):
+    from sqlalchemy import text
+    from app.db import get_engine
+    with get_engine().connect() as c:
+        return [tuple(r) for r in c.execute(text(requete), params)]
+
+
+@pytest.mark.parametrize("entree", [{"numero": "37", "zone_nom": "Ras El Morj"},
+                                    {"numero": "37", "zone_id": 932119}])
+def test_details_par_numero_et_zone(entree):
+    attendu = _sql("SELECT lot_id FROM afi.lots WHERE zone_id = '932119' AND trim(lot_num) = '37'")
+    r = details_lot(DetailsLotEntree(**entree))
+    assert [(r.donnees.lot.lot_id,)] == attendu
+    assert r.donnees.lot.numero == "37" and r.donnees.lot.zone_id == 932119
+
+
+def test_details_numero_dans_plusieurs_zones_demande_la_zone():
+    zones = {z for (z,) in _sql("""SELECT DISTINCT z.code_zone FROM afi.lots l
+                                   JOIN afi.zones z ON z.code_zone::text = l.zone_id WHERE trim(l.lot_num) = '117'""")}
+    assert len(zones) > 1
+    r = details_lot(DetailsLotEntree(numero="117"))
+    assert r.donnees.lot is None
+    assert C.zone_a_preciser in codes(r)
+    assert {int(b.id) for b in r.balises if b.type == "ZONE"} == zones
+
+
+def test_details_numero_avec_zone_donne_le_bon_lot():
+    r = details_lot(DetailsLotEntree(numero="117", zone_nom="Ariana Aéroport"))
+    assert r.donnees.lot.lot_id == LOT_ENCHERES_ARIANA and r.donnees.lot.statut is StatutLot.aux_encheres
+
+
+def test_details_numero_introuvable():
+    r = details_lot(DetailsLotEntree(numero="ZZZ999", zone_id=932119))
+    assert r.donnees.lot is None and C.lot_introuvable in codes(r)
+
+
+def test_details_exige_un_identifiant_ou_un_numero():
+    with pytest.raises(ValueError):
+        DetailsLotEntree()
+    with pytest.raises(ValueError):
+        DetailsLotEntree(lot_id=7079, numero="37")
 
 
 # ---------- details_lot ----------
@@ -240,3 +317,58 @@ def test_performance():
         t = time.perf_counter()
         f()
         assert time.perf_counter() - t < 1.0
+
+
+# ---------- details_zone (28/11 : prix de ZARZOUNA non donné, « 54 lots au total » au lieu de 75) ----------
+
+from app.processing.lots import details_zone  # noqa: E402
+from app.processing.schemas import DetailsZoneEntree  # noqa: E402
+
+
+def _comptes_sql(code_zone):
+    from app.processing.statuts import statut_depuis_etape
+    comptes = {}
+    for etape, n in _sql("SELECT lot_etape, count(*) FROM afi.lots WHERE zone_id = :z GROUP BY 1", z=str(code_zone)):
+        s = statut_depuis_etape(etape).statut
+        comptes[s] = comptes.get(s, 0) + n
+    return comptes
+
+
+def test_details_zone_sans_lot_disponible_donne_le_prix():
+    r = details_zone(DetailsZoneEntree(zone_nom="ZARZOUNA"))
+    (prix,) = _sql("SELECT prixunitaire FROM afi.zones WHERE code_zone = 930905")[0]
+    assert r.donnees.zone.zone_id == 930905 and r.donnees.zone.prix_indicatif_dt_m2 == prix
+    assert r.donnees.zone.visible_carte_publique is False
+    attendu = _comptes_sql(930905)
+    assert {s: n for s, n in r.donnees.comptes_lots.items() if n} == attendu
+    assert r.donnees.total_lots == sum(attendu.values())
+    assert C.prix_indicatif in codes(r) and C.donnee_non_fraiche in codes(r)
+    assert_aucun_champ_interdit(r)
+
+
+def test_details_zone_total_et_disponibles():
+    r = details_zone(DetailsZoneEntree(zone_id=932119))
+    (total,), = _sql("SELECT count(*) FROM afi.lots WHERE zone_id = '932119'")
+    assert r.donnees.total_lots == total
+    assert r.donnees.comptes_lots[StatutLot.disponible] == _comptes_sql(932119)[StatutLot.disponible]
+
+
+def test_details_zone_nom_porte_par_plusieurs_zones():
+    homonymes = {z for (z,) in _sql("SELECT code_zone FROM afi.zones WHERE zone_libelle_francais = 'Gabes I & II & III'")}
+    assert len(homonymes) == 2
+    r = details_zone(DetailsZoneEntree(zone_nom="Gabes I & II & III"))
+    assert r.donnees.zone is None and C.zone_ambigue in codes(r)
+    assert homonymes <= {int(b.id) for b in r.balises if b.type == "ZONE"}
+
+
+def test_details_zone_sans_prix():
+    r = details_zone(DetailsZoneEntree(zone_id=434029))
+    assert r.donnees.zone.prix_indicatif_dt_m2 is None and C.prix_inconnu in codes(r)
+
+
+def test_details_zone_introuvable_et_validation():
+    assert C.zone_introuvable in codes(details_zone(DetailsZoneEntree(zone_id=1)))
+    with pytest.raises(ValueError):
+        DetailsZoneEntree()
+    with pytest.raises(ValueError):
+        DetailsZoneEntree(zone_id=932119, zone_nom="Ras El Morj")

@@ -17,7 +17,7 @@ from app.processing.schemas import (
 from app.repositories import afi as repo
 from app.repositories import documents as repo_docs
 from app.semantique.ontologie import ontologie
-from app.sources.connaissances import PREFIXE_CLE, TYPE_DOCUMENT
+from app.sources.connaissances import PREFIXE_CLE
 
 TABLE = "afi.chatbot_connaissances"
 
@@ -35,10 +35,12 @@ class SourceFichesAfi:
 
         from app.semantique import passages
 
+        with _connexion(None) as c:          # documents des catégories que l'admin a reliées à cet outil
+            documents = repo_docs.documents_des_outils(c, ["connaissances_afi"])
         trouves = passages.rechercher(
             self._client or passages.client_qdrant(), self._enc or passages.encodeur(), question,
             collection=self._collection or get_settings().qdrant_collection_passages,
-            types_document=[TYPE_DOCUMENT], parties=["contenu"], limite=limite * 3)
+            document_ids=documents, parties=["contenu"], limite=limite * 3)
         if not trouves:
             return []
         with _connexion(None) as c:

@@ -84,14 +84,47 @@ _ARABIZI = re.compile(r"(?i)\b[a-z]+[235789][a-z]+\b|\b[235789][a-z]{2,}\b")   #
 _LETTRES = {"tr": " avec les lettres turques (ç, ğ, ı, İ, ö, ş, ü)", "de": " avec ä, ö, ü et ß"}
 
 
-def consigne_langue(texte: str, service: bool = True) -> tuple[str, str]:
+# Secours quand le service de langue ne répond pas (mesure du 28/11 : sans lui, les 84 questions DATA2 en
+# anglais, allemand et turc ont reçu une réponse en français). Mots outils fréquents et lettres propres à
+# une langue ; en cas de doute, aucune langue n'est imposée (la consigne dit de suivre le message).
+_MOTS_OUTILS = {
+    "fr": {"le", "la", "les", "des", "du", "de", "est", "une", "un", "pour", "dans", "avec", "je", "vous", "quel",
+           "quelle", "quels", "comment", "et", "à", "au", "aux", "où", "pourquoi", "merci", "bonjour", "combien"},
+    "en": {"the", "is", "are", "what", "which", "how", "of", "in", "for", "and", "to", "do", "does", "i", "you",
+           "my", "need", "please", "where", "can", "with", "there", "any", "much", "many", "hello"},
+    "de": {"der", "die", "das", "und", "ist", "ich", "für", "nicht", "ein", "eine", "welche", "welcher", "wie",
+           "brauche", "bitte", "mit", "auf", "zu", "gibt", "es", "wo", "was", "kann", "hallo"},
+    "tr": {"ve", "bir", "için", "bu", "ile", "mi", "mı", "mu", "mü", "hangi", "nedir", "nasıl", "var", "gerekiyor",
+           "lütfen", "ne", "kadar", "nerede", "merhaba", "istiyorum"},
+}
+_LETTRES_PROPRES = {"tr": "ğışİ", "de": "ß"}
+
+
+def langue_latine(texte: str) -> str | None:
+    """fr, en, de ou tr pour un texte en lettres latines ; None si le texte ne permet pas de trancher."""
+    mots = re.findall(r"\w+", (texte or "").lower())
+    scores = {code: sum(m in liste for m in mots) for code, liste in _MOTS_OUTILS.items()}
+    for code, lettres in _LETTRES_PROPRES.items():
+        scores[code] += 3 * sum(c in lettres for c in texte or "")
+    meilleur = max(scores, key=scores.get)
+    if scores[meilleur] == 0 or list(scores.values()).count(scores[meilleur]) > 1:
+        return None
+    return meilleur
+
+
+def est_arabizi(texte: str) -> bool:
+    """Message en lettres latines avec des chiffres utilisés comme lettres (n7eb, 3andi)."""
+    return _part_arabe(texte) < 0.5 and len(_ARABIZI.findall(texte)) >= 1
+
+
+def consigne_langue(texte: str, service: bool = True) -> tuple[str | None, str]:
     """(code, consigne) pour que la réponse suive la langue ET l'écriture du message (BF3).
 
     Écriture mesurée ici (lettres arabes / latines, chiffres de l'arabizi) ; langue donnée par le service
     Dalila_Language quand il répond, sinon déduite de l'écriture seule.
     """
     arabe = _part_arabe(texte) >= 0.5
-    arabizi = not arabe and len(_ARABIZI.findall(texte)) >= 1
+    arabizi = est_arabizi(texte)
     code = None
     if service:
         try:
@@ -102,7 +135,12 @@ def consigne_langue(texte: str, service: bool = True) -> tuple[str, str]:
         code = "ar"
     if arabizi:
         code = code if code in DIALECTES_ARABES else "aeb"
-    code = code or ("ar" if arabe else "fr")
+    if code is None:
+        code = "ar" if arabe else langue_latine(texte)
+    if code is None:                  # langue non tranchée : on ne force pas le français
+        return None, ("[Langue du message de l'utilisateur : non détectée : réponds dans la langue du message, "
+                      "avec son écriture. Seuls les noms propres et les balises [[...]] restent tels quels ; pas de "
+                      "lien ni de code interne dans la réponse.]")
     if arabizi:
         ecrit = f"{NOMS[code]} en arabizi (lettres latines et chiffres 3, 7, 9, 5, 2) : réponds en arabizi {NOMS[code]}"
     elif arabe:

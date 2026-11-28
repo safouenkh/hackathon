@@ -18,6 +18,37 @@ def _ajouter(liste: list[dict], vus: set, **s: Any) -> None:
         liste.append({k: v for k, v in s.items() if v not in (None, "", [])})
 
 
+MAX_POINTS = 12
+
+
+def points_a_confirmer(appels: list[dict]) -> list[dict]:
+    """[{texte, note}] : lignes des sorties d'outils marquées « à vérifier », avec leur note.
+
+    Affichées par la page sous la réponse, quoi qu'écrive le modèle (28/11 : conn-25 et trou-29, l'outil
+    signalait 8 points pour la mainlevée et la réponse n'en disait rien)."""
+    res: list[dict] = []
+    vus: set = set()
+
+    def parcourir(x: Any) -> None:
+        if isinstance(x, dict):
+            note = x.get("note_verification")
+            if x.get("a_verifier") is True and isinstance(note, str) and note.strip():
+                texte = next((x[k] for k in ("texte", "titre", "titre_officiel", "code") if x.get(k)), "")
+                cle = (texte, note)
+                if cle not in vus and len(res) < MAX_POINTS:
+                    vus.add(cle)
+                    res.append({"texte": str(texte)[:200], "note": note.strip()})
+            for v in x.values():
+                parcourir(v)
+        elif isinstance(x, list):
+            for v in x:
+                parcourir(v)
+
+    for a in appels:
+        parcourir((a.get("resultat") or {}).get("donnees"))
+    return res
+
+
 def sources_du_tour(appels: list[dict]) -> list[dict]:
     """[{titre, url?, date?, extrait?, a_verifier?}] à partir des appels d'outils (`Banc.dernier_tour`)."""
     res: list[dict] = []

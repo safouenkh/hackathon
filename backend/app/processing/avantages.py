@@ -10,31 +10,38 @@
 """
 from __future__ import annotations
 
-import re
 from typing import Protocol
 
 from sqlalchemy import Connection
 
 from app.config import get_settings
+from app.processing import regimes
 from app.processing.lots import _connexion, _zones_par_code
 from app.processing.reference import GOUVERNORATS, gouv_id_depuis_nom
 from app.processing.schemas import (
     DATE_INSTANTANE_AFI, AvantagesDonnees, AvantagesEntree, Avertissement, CodeAvertissement as C,
-    Incitation, OrientationOrganisme, Provenance, SortieOutil,
+    Incitation, OrientationOrganisme, Provenance, Remplacement, SortieOutil,
 )
 from app.repositories import documents as repo_docs
 from app.repositories import orientation as repo_orientation
 from app.semantique.ontologie import ontologie
 
 
-# L'ancien code d'incitation aux investissements (loi n° 93-120) a été remplacé par la loi n° 2016-71 ; les
-# pages de l'APIA le citent encore (tableaux « Selon les exigences de la loi n°93-120 », avantages « demeurant
-# en vigueur » pour d'anciens projets). Un tel extrait est signalé, jamais présenté comme l'avantage actuel.
-_ANCIEN_REGIME = re.compile(r"93\s*-\s*120|code\s+d.incitations?\s+aux\s+investissements", re.I)
+# Les pages de l'APIA citent encore l'ancien code d'incitation (tableaux « Selon les exigences de la loi n°93-120 »).
+# Un tel extrait est signalé, jamais présenté comme l'avantage actuel. Les régimes, leurs motifs et la phrase source
+# du remplacement sont en base (assistant.regimes_juridiques, migration 0013) ; l'admin peut trancher passage par
+# passage (assistant.decisions_passages).
+_CANDIDATS_MAX = 24    # extraits demandés à l'index au plus (3 × la limite maximale de 8)
 
 
-def regime_ancien(*textes: str | None) -> bool:
-    return any(t and _ANCIEN_REGIME.search(t) for t in textes)
+def _anciens_regimes(conn: Connection | None = None) -> list[regimes.Regime]:
+    with _connexion(conn) as c:
+        return regimes.anciens(c)
+
+
+def regime_ancien(*textes: str | None, liste: list[regimes.Regime] | None = None) -> bool:
+    """Un de ces textes relève-t-il d'un régime remplacé (motifs en base) ?"""
+    return regimes.regime_du_texte(_anciens_regimes() if liste is None else liste, *textes) is not None
 
 
 class SourceIncitations(Protocol):
@@ -55,24 +62,36 @@ class SourcePassagesOrganismes:
     def rechercher(self, question, organisations, limite=5):
         from app.semantique import passages
 
+        with _connexion(None) as c:          # documents des catégories que l'admin a reliées à cet outil
+            documents = repo_docs.documents_des_outils(c, ["avantages"])
         trouves = passages.rechercher(
             self._client or passages.client_qdrant(), self._enc or passages.encodeur(), question,
             collection=self._collection or get_settings().qdrant_collection_passages,
-            organisations=organisations, types_document=[repo_docs.TYPES_INDEXES[1]], parties=["contenu"],
-            limite=limite)
+            organisations=organisations, document_ids=documents, parties=["contenu"], limite=limite)
         with _connexion(None) as c:
             lignes = repo_docs.passages_par_ids(c, [t.passage_id for t in trouves]) if trouves else {}
+            anciens = regimes.anciens(c)
+            cles = {t.passage_id: (lignes[t.passage_id]["document_id"], regimes.empreinte(lignes[t.passage_id]["texte"]))
+                    for t in trouves if t.passage_id in lignes}
+            decisions = regimes.decisions(c, list(cles.values()))
         res = []
         for t in trouves:
             p = lignes.get(t.passage_id)
             if p is None:
                 continue
+            d = decisions.get(cles[t.passage_id])
+            # passage, titres, ou page entière annoncée en tête comme relevant d'un régime remplacé
+            reconnu = regimes.regime_du_texte(anciens, p["texte"], p.get("debut_version"), *(p["section"] or []))
+            ancien = d["decision"] == "ancien_regime" if d else reconnu is not None
+            code = (d["regime"] if d and d["regime"] else reconnu.code if reconnu else None) if ancien else None
+            regime = next((r for r in anciens if r.code == code), None)
             res.append(Incitation(intitule=(p["section"] or [p["titre"]])[-1], extrait=p["texte"],
                                   organisme=p["organisation"], url=p["source_url"], document=p["titre"],
-                                  page=p["page_from"], date_source=p["retrieved_at"],
-                                  # passage, titres, ou page entière annoncée en tête comme relevant de l'ancien code
-                                  regime_ancien=regime_ancien(p["texte"], p.get("debut_version"),
-                                                              *(p["section"] or []))))
+                                  page=p["page_from"], date_source=p["retrieved_at"], regime_ancien=ancien,
+                                  regime=code, decision_admin=d is not None,
+                                  remplacee_par=(d["remplace_par_titre"] if d and d["remplace_par_titre"]
+                                                 else regime.remplace_par_intitule if regime else None) if ancien else None,
+                                  remplacee_par_url=d["remplace_par_url"] if d and ancien else None))
         return res
 
 
@@ -135,6 +154,7 @@ def _incitations_sicad(texte: str, conn: Connection | None) -> list[Incitation]:
         return []
     with _connexion(conn) as c:
         fiches = repo_demarches.fiches(c, docs)
+        anciens = regimes.anciens(c)
     res = []
     for d in docs:
         f = fiches.get(d)
@@ -144,7 +164,9 @@ def _incitations_sicad(texte: str, conn: Connection | None) -> list[Incitation]:
         extrait = "\n".join(s.get("conditions", []) + s.get("pieces", [])) or f["titre"]
         res.append(Incitation(intitule=f["titre"], extrait=extrait,
                               organisme=(f["organismes"] or [None])[-1], url=f["url"], document=None, page=None,
-                              date_source=f["retrieved_at"], regime_ancien=regime_ancien(f["full_text"])))
+                              date_source=f["retrieved_at"],
+                              regime_ancien=regime_ancien(f["full_text"], liste=anciens),
+                              regime=(r.code if (r := regimes.regime_du_texte(anciens, f["full_text"])) else None)))
     return res
 
 
@@ -178,20 +200,44 @@ def avantages(entree: AvantagesEntree, conn: Connection | None = None) -> Sortie
     organisations = sorted({r["organisation"] for r in retenues}) or None
     question = " ".join(x for x in (entree.question, entree.activite, entree.secteur) if x) or "avantages incitations"
     try:
-        incitations = [i for i in _source.rechercher(question, organisations, entree.limite) if i.url or i.document]
+        # Les pages citent souvent l'ancien code (loi 93-120) : mesure du 28/11, 5 extraits anciens sur 5 pour
+        # « élevage de bovins », les actuels à partir du 8e rang. On cherche 3 fois plus large ; seuls les
+        # extraits actuels sont des incitations, les anciens vont à part (ordre de pertinence gardé).
+        trouves = [i for i in _source.rechercher(question, organisations, min(entree.limite * 3, _CANDIDATS_MAX))
+                   if i.url or i.document]
+        incitations = [i for i in trouves if not i.regime_ancien][: entree.limite]
+        anciennes = [i for i in trouves if i.regime_ancien][: entree.limite]
     except Exception as exc:   # index ou modèle indisponible : jamais d'incitation inventée
         avert.append(Avertissement(code=C.source_indisponible, detail=f"index des pages : {type(exc).__name__}"))
-        incitations = []
+        incitations, anciennes = [], []
     if getattr(_source, "disponible", True) is False:
         avert.append(Avertissement(code=C.source_indisponible, detail="aucune source d'extraits branchée"))
     # Fiches SICAD d'aides (export, dépollution…) quand la demande relève de leur domaine
     try:
-        incitations += _incitations_sicad(question, conn)
+        sicad = _incitations_sicad(question, conn)
+        incitations += [i for i in sicad if not i.regime_ancien]
+        anciennes += [i for i in sicad if i.regime_ancien]
     except Exception as exc:
         avert.append(Avertissement(code=C.source_indisponible, detail=f"fiches SICAD : {type(exc).__name__}"))
-    for url in dict.fromkeys(i.url or i.document for i in incitations if i.regime_ancien):
+    for url in dict.fromkeys(i.url or i.document for i in anciennes):
         avert.append(Avertissement(code=C.regime_ancien, detail=url))
-    if incitations:
+    # Ce qui a remplacé chaque régime cité, avec la phrase de la source en base (vérifiée à la lecture)
+    remplacements: list[Remplacement] = []
+    codes_cites = {i.regime for i in anciennes if i.regime}
+    if codes_cites:
+        try:
+            with _connexion(conn) as c:
+                cites = [r for r in regimes.anciens(c) if r.code in codes_cites]
+        except Exception as exc:
+            avert.append(Avertissement(code=C.source_indisponible, detail=f"régimes : {type(exc).__name__}"))
+            cites = []
+        for r in cites:
+            remplacements.append(Remplacement(ancien=r.intitule, nouveau=r.remplace_par_intitule, citation=r.citation,
+                                              source=r.source_titre, date_source=r.source_date,
+                                              citation_verifiee=r.citation_verifiee))
+            if not r.citation_verifiee:
+                avert.append(Avertissement(code=C.remplacement_non_source, detail=r.code))
+    if incitations or anciennes:
         avert += [Avertissement(code=C.texte_non_relu), Avertissement(code=C.pertinence_non_garantie)]
     elif not orientation:
         avert.append(Avertissement(code=C.aucun_resultat))
@@ -199,7 +245,7 @@ def avantages(entree: AvantagesEntree, conn: Connection | None = None) -> Sortie
     prov = [Provenance(type="url", url=r["url"], table="assistant.regles_orientation", ids=[str(r["id"])],
                        date_donnees=r["retrieved_at"]) for r in retenues]
     prov += [Provenance(type="url" if i.url else "document", url=i.url, ids=[i.document] if i.document else [],
-                        date_donnees=i.date_source) for i in incitations]
+                        date_donnees=i.date_source) for i in incitations + anciennes]
     if entree.zone_id is not None:
         prov.append(Provenance(type="sql", table="afi.zones", ids=[str(entree.zone_id)],
                                date_donnees=DATE_INSTANTANE_AFI))
@@ -208,5 +254,6 @@ def avantages(entree: AvantagesEntree, conn: Connection | None = None) -> Sortie
     return SortieOutil[AvantagesDonnees](
         outil="avantages",
         donnees=AvantagesDonnees(secteurs=secteurs, orientation=orientation, incitations=incitations,
+                                 anciennes_regles=anciennes, remplacements=remplacements,
                                  zone_developpement_regional=None),
         provenance=prov, avertissements=avert)

@@ -1,4 +1,5 @@
 """Contrôle après rédaction (prototype BNF1) : cas réels observés avec Gemini le 26/11/2026."""
+import pytest
 import re
 
 from fastapi import FastAPI
@@ -104,3 +105,48 @@ def test_message_de_correction_cite_les_defauts_sans_recopier_une_url_entiere():
     m = message_correction({"nombres_non_trouves": ["18", "2035"], "chiffres_modifies": ["plus de 70"],
                            "balises_inventees": [PDF]})
     assert "18, 2035" in m and "plus de 70" in m and "services_afi" in m and len(m) < 700
+
+
+# ---------- Arabizi : jamais de lettres arabes (simulation DATA2, ar-TN-structured_sql-2) ----------
+
+def test_arabizi_lettres_arabes_signalees():
+    r = controler("nejem nsaâdek f il maâloumet elli تخص l'AFI", [], set(), arabizi=True)
+    assert not r["ok"] and r["lettres_arabes"] == ["تخص"]
+    assert "تخص" in message_correction(r) and "arabizi" in message_correction(r)
+
+
+def test_arabizi_noms_arabes_des_outils_acceptes():
+    sortie = {"balises": [{"texte": "[[LOT:4329:Lot جزء من 43 - LASSOUDA]]"}], "donnees": {"nom_ar": "المنطقة الصناعية"}}
+    texte = "3andek [[LOT:4329:Lot جزء من 43 - LASSOUDA]] fi المنطقة الصناعية"
+    assert controler(texte, [sortie], {"[[LOT:4329:Lot جزء من 43 - LASSOUDA]]"}, arabizi=True)["ok"]
+
+
+def test_lettres_arabes_acceptees_hors_arabizi():
+    assert controler("مرحبا بك", [], set())["ok"]
+
+
+# ---------- Ancien régime (trou-27, 28/11) : un chiffre de la loi 93-120 jamais donné comme actuel ----------
+
+def test_chiffre_de_l_ancien_regime_signale():
+    r = controler("La prime d'investissement est de 30 %.", [], set(), valeurs_anciennes={30.0})
+    assert not r["ok"] and r["chiffres_ancien_regime"] == ["30"] and r["nombres_non_trouves"] == []
+    m = message_correction(r)
+    assert "93-120" in m and "30" in m
+
+
+def test_chiffre_ancien_accepte_quand_la_loi_93_120_est_citee():
+    texte = "Pour un projet ancien, selon l'ancien code (loi 93-120), la prime était de 30 % ; les règles ont changé."
+    assert controler(texte, [], set(), textes_autorises=["loi 93-120"], valeurs_anciennes={30.0})["ok"]
+
+
+def test_chiffre_present_aussi_dans_une_source_actuelle_accepte():
+    sortie = {"donnees": {"incitations": [{"extrait": "Prime de 30 % (loi 2016-71)"}]}}
+    assert controler("Prime de 30 %.", [sortie], set(), valeurs_anciennes={30.0})["ok"]
+
+
+@pytest.mark.parametrize("texte", [
+    "Voici les lots avec une surface proche de 3 000 m².",          # cas réel trou-12 (28/11)
+    "Une surface autour de 3000 m².", "roughly 3000 m2", "etwa 3000 m²", "yaklaşık 3000 m²",
+])
+def test_approximations_signalees(texte):
+    assert controler(texte, [{"x": 3000}], set())["chiffres_modifies"]

@@ -16,6 +16,8 @@ data/raw/
 /afi_graphrag_package/
 # Réponses brutes des sites des organismes (relues par scripts.lire_sources ; SHA-256 dans manifeste.json)
 /sources-organismes/brut/
+# Fichiers de l'application (documents de l'AFI et des organismes), voir scripts.ranger_fichiers
+/stockage/
 # Graphe RDF régénéré depuis la base (scripts.exporter_graphe)
 /ontology/genere/
 # Résultats sur les questions DATA2 : ils recopient les questions d'un dépôt sans licence, gardés en local
@@ -34,3 +36,5 @@ __pycache__/
 # Éditeurs
 .vscode/
 .idea/
+# Logo officiel copié depuis le PDF de l'AFI (scripts.extraire_logo)
+/frontend/public/afi/
