@@ -296,7 +296,7 @@
     if (!question || occupe) return;
     occupe = true; envoyer.disabled = true;
     ajouter("moi", rendreMessage(question));
-    const attente = ajouter("dalila", el("div", "bulle attente", "Dalila réfléchit…"));
+    const attente = ajouter("dalila", el("div", "bulle attente", "Dalila thinking…"));
     try {
       const r = await fetch("/banc/message", {
         method: "POST", headers: { "Content-Type": "application/json" },
