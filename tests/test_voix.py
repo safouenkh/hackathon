@@ -103,8 +103,16 @@ def test_sources_construites_par_le_code():
               {"outil": "chercher_lots", "resultat": {"provenance": [{"type": "sql", "table": "afi.lots",
                                                                      "date_donnees": "2026-11-13"}]}}]
     s = sources_du_tour(appels)
-    assert [x["titre"] for x in s] == ["APIA (avantages)", "APIA — Prime", "Base de données de l'AFI (instantané)"]
+    # Décision du 29/11 : la base AFI (instantané) n'est plus listée parmi les sources affichées.
+    assert [x["titre"] for x in s] == ["APIA (avantages)", "APIA — Prime"]
     assert s[1]["a_verifier"].startswith("ancien code") and s[0]["extrait"] == "phrase exacte"
+
+
+def test_source_base_afi_retiree_des_messages_enregistres():
+    from app.banc.sources import sources_affichables
+    anciens = [{"titre": "APIA (avantages)"}, {"titre": "Base de données de l'AFI (instantané)", "date": "2026-11-13"}]
+    assert sources_affichables(anciens) == [{"titre": "APIA (avantages)"}]
+    assert sources_affichables(None) == []
 
 
 def test_transcrire_renvoie_le_texte_reconnu(service):

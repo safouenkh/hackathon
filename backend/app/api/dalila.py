@@ -227,8 +227,9 @@ def creer_app(origines: list[str]) -> FastAPI:
              dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
         if not re.match(_UUID, cid):
             raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+        from app.banc.sources import sources_affichables
         conv, msgs = charger(cid, qui(response, False, dalila_session, dalila_visiteur))
-        return {"conversation": conv, "messages": msgs}
+        return {"conversation": conv, "messages": [m | {"sources": sources_affichables(m.get("sources"))} for m in msgs]}
 
     @sous.post("/conversations/{cid}/messages")
     def envoyer(cid: str, corps: Message, request: Request, response: Response,

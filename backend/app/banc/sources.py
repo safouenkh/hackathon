@@ -49,11 +49,18 @@ def points_a_confirmer(appels: list[dict]) -> list[dict]:
     return res
 
 
+_TITRES_RETIRES = {"Base de données de l'AFI (instantané)"}   # décision du 29/11 (messages enregistrés avant)
+
+
+def sources_affichables(sources: list[dict] | None) -> list[dict]:
+    """Sources d'un message enregistré, sans celles retirées depuis (l'historique en base n'est pas modifié)."""
+    return [s for s in sources or [] if s.get("titre") not in _TITRES_RETIRES]
+
+
 def sources_du_tour(appels: list[dict]) -> list[dict]:
     """[{titre, url?, date?, extrait?, a_verifier?}] à partir des appels d'outils (`Banc.dernier_tour`)."""
     res: list[dict] = []
     vus: set = set()
-    base_afi = None
     for a in appels:
         r = a.get("resultat") or {}
         d = r.get("donnees") or {}
@@ -89,10 +96,9 @@ def sources_du_tour(appels: list[dict]) -> list[dict]:
                 _ajouter(res, vus, titre=f"{c['titre']}" + (f" — {lieu}" if lieu else ""), date=c.get("date_collecte"),
                          extrait=p.get("texte"), a_verifier="texte extrait du PDF, non relu")
             continue
+        # Tables SQL de l'AFI : plus listées comme source (décision de Safouen du 29/11). La provenance reste dans
+        # la sortie des outils ; « prix indicatif » et « disponibilité à reconfirmer » restent dans la réponse.
         for p in r.get("provenance", []):
             if p.get("url"):
                 _ajouter(res, vus, titre=p["url"].split("/")[2], url=p["url"], date=p.get("date_donnees"))
-            elif (p.get("table") or "").startswith("afi.") and base_afi is None:
-                base_afi = p.get("date_donnees")
-                _ajouter(res, vus, titre="Base de données de l'AFI (instantané)", date=base_afi)
     return res
