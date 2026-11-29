@@ -90,21 +90,23 @@ def decouper(texte: str, taille: int = TAILLE_PASSAGE) -> list[dict[str, Any]]:
     page: int | None = None
     blocs: list[str] = []
     page_debut: int | None = None
+    page_fin: int | None = None              # page du dernier bloc ajouté (29/11 : avant, la page lue ENSUITE)
 
     def vider() -> None:
-        nonlocal blocs, page_debut
+        nonlocal blocs, page_debut, page_fin
         texte_p = "\n\n".join(b for b in blocs if b.strip()).strip()
         if texte_p:
             passages.append({"texte": texte_p, "section": [t for _, t in chemin],
-                             "page_from": page_debut, "page_to": page if page_debut else None})
-        blocs, page_debut = [], None
+                             "page_from": page_debut, "page_to": page_fin if page_debut else None})
+        blocs, page_debut, page_fin = [], None, None
 
     def ajouter(bloc: str) -> None:
-        nonlocal page_debut
+        nonlocal page_debut, page_fin
         if blocs and sum(len(b) for b in blocs) + len(bloc) > taille and len(bloc) >= MIN_PASSAGE:
             vider()
         if page_debut is None:
             page_debut = page
+        page_fin = page
         blocs.append(bloc)
 
     paragraphes = re.split(r"\n\s*\n", texte)

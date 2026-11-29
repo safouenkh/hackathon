@@ -323,6 +323,33 @@ def ajouter_version(c: Connection, compte: str, document_id: int, *, sha: str, m
     return resume
 
 
+def demander_ocr(c: Connection, compte: str, document_id: int, langue: str) -> dict:
+    """Lecture OCR de la dernière version du document : seulement un PDF sans texte (migration 0022)."""
+    v = c.execute(text(
+        "SELECT dv.id, dv.full_text IS NOT NULL AS a_du_texte, f.media_type FROM assistant.documents d "
+        "JOIN assistant.document_versions dv ON dv.document_id = d.id "
+        "LEFT JOIN assistant.fichiers f ON f.version_id = dv.id AND f.role = 'original' WHERE d.id = :d "
+        "ORDER BY dv.retrieved_at DESC NULLS LAST, dv.id DESC LIMIT 1"), {"d": document_id}).mappings().first()
+    if v is None:
+        return {"refus": "document_introuvable"}
+    if v["media_type"] != "application/pdf":
+        return {"refus": "pas_un_pdf"}
+    if v["a_du_texte"]:
+        return {"refus": "texte_deja_present"}
+    lid = c.execute(text("INSERT INTO assistant.lectures_ocr (document_id, version_id, langue, demande_par) "
+                         "VALUES (:d, :v, :l, :p) RETURNING id"),
+                    {"d": document_id, "v": v["id"], "l": langue, "p": compte}).scalar_one()
+    journaliser(c, compte, "demander_ocr", "document", document_id, apres={"version_id": v["id"], "langue": langue})
+    return {"lecture_id": lid, "version_id": v["id"], "langue": langue, "statut": "en_attente"}
+
+
+def lectures_ocr(c: Connection, document_id: int) -> list[dict]:
+    return [dict(r) for r in c.execute(text(
+        "SELECT id, version_id, langue, statut, moteur, pages, pages_a_verifier, score_moyen, passages, duree_s, erreur, "
+        "demande_par, demande_le, debut_le, fin_le FROM assistant.lectures_ocr WHERE document_id = :d "
+        "ORDER BY id DESC LIMIT 10"), {"d": document_id}).mappings()]
+
+
 def ouvrir_indexation(c: Connection, document_id: int) -> dict | None:
     """Dernière version du document et son nombre de passages ; une indexation en cours est refusée."""
     v = c.execute(text(

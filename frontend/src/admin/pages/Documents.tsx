@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { api, deposer, messageErreur } from '../api'
 import { naviguer, useChemin } from '../routeur'
-import type { Categorie, Depose, Document, DocumentDetail } from '../types'
+import type { Categorie, Depose, Document, DocumentDetail, LectureOcr } from '../types'
 import {
   Badge, Bouton, Chargement, dateCourte, dateHeure, Fenetre, nombre, Selecteur, useRessource, useToast, Vide,
 } from '../ui/composants'
@@ -244,7 +244,8 @@ export function PanneauDocument({ id, surFermer, surChange }:
     executer('deposer', async () => {
       const r = await deposer<Depose>(`/documents/${doc.id}/fichier?nom=${encodeURIComponent(f.name)}`, f, setProgres)
       toast(r.texte ? `Nouvelle version : ${r.passages} passage${r.passages > 1 ? 's' : ''} lu${r.passages > 1 ? 's' : ''}. Indexez-la pour que Dalila la trouve.`
-        : `Fichier gardé, sans texte : ${SANS_TEXTE[r.sans_texte ?? ''] ?? r.sans_texte}`, !r.texte)
+        : r.ocr?.lecture_id ? 'PDF scanné : lecture OCR lancée en arrière-plan (suivi ci-dessous).'
+        : `Fichier gardé, sans texte : ${SANS_TEXTE[r.sans_texte ?? ''] ?? r.sans_texte}`, !r.texte && !r.ocr?.lecture_id)
     }).finally(() => { setProgres(null); if (champFichier.current) champFichier.current.value = '' })
   }
   const indexer = () => executer('indexer', async () => {
@@ -320,6 +321,10 @@ export function PanneauDocument({ id, surFermer, surChange }:
                   disabled={!doc.lu_par.length || index?.status === 'en_cours' || !!action} onClick={indexer}>Indexer maintenant</Bouton>}
               </div>
             )}
+            {derniere && (derniere.media_type === 'application/pdf') && (
+              <BlocOcr docId={doc.id} versionId={derniere.id} aDuTexte={derniere.a_du_texte}
+                surFini={() => { relire(doc.id); surChange() }} />
+            )}
           </section>
 
           <section className="groupe">
@@ -377,5 +382,72 @@ export function PanneauDocument({ id, surFermer, surChange }:
         </>
       )}
     </Fenetre>
+  )
+}
+
+/* Lecture OCR d'un PDF scanné (migration 0022) : demandée à la main ou au dépôt, faite en arrière-plan.
+   Le texte obtenu n'est pas relu : Dalila le dit ; les pages mal lues sont marquées « à vérifier ». */
+const ETAT_OCR: Record<LectureOcr['statut'], string> = {
+  en_attente: 'Lecture OCR en attente…', en_cours: 'Lecture OCR en cours…', termine: 'Lu par OCR', echec: 'Lecture OCR échouée',
+}
+const ERREUR_OCR: Record<string, string> = {
+  aucun_texte_lu: 'aucun texte lu sur les pages', texte_deja_present: 'la version a déjà un texte',
+  fichier_introuvable: 'fichier introuvable', pas_un_pdf: 'ce n\'est pas un PDF',
+}
+
+function BlocOcr({ docId, versionId, aDuTexte, surFini }:
+  { docId: number; versionId: number; aDuTexte: boolean; surFini: () => void }) {
+  const toast = useToast()
+  const [lectures, setLectures] = useState<LectureOcr[] | null>(null)
+  const [envoi, setEnvoi] = useState('')
+  const suivi = useRef<number | undefined>(undefined)
+  const vueActive = useRef(false)                  // une lecture en cours a été vue : annoncer sa fin
+  const derniere = lectures?.find((l) => l.version_id === versionId)
+  const active = derniere && (derniere.statut === 'en_attente' || derniere.statut === 'en_cours')
+
+  const charger = async (essais = 720) => {         // relue toutes les 5 s pendant 1 h au plus
+    window.clearTimeout(suivi.current)
+    try {
+      const r = await api.get<{ lectures: LectureOcr[] }>(`/documents/${docId}/ocr`)
+      setLectures(r.lectures)
+      const l = r.lectures.find((x) => x.version_id === versionId)
+      if (l && (l.statut === 'en_attente' || l.statut === 'en_cours')) {
+        vueActive.current = true
+        if (essais > 0) suivi.current = window.setTimeout(() => charger(essais - 1), 5000)
+      } else if (l && vueActive.current) {
+        vueActive.current = false
+        if (l.statut === 'termine') { toast(`Lu par OCR : ${l.passages ?? 0} passages, ${l.pages_a_verifier.length} page(s) à vérifier`); surFini() }
+        else toast(`Lecture OCR échouée : ${ERREUR_OCR[l.erreur ?? ''] ?? l.erreur}`, true)
+      }
+    } catch (e) { toast(messageErreur(e), true) }
+  }
+  useEffect(() => { charger(); return () => window.clearTimeout(suivi.current) }, [docId, versionId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const demander = async (langue: 'fr' | 'ar') => {
+    setEnvoi(langue)
+    try { await api.post(`/documents/${docId}/ocr`, { langue }); toast('Lecture OCR lancée en arrière-plan'); await charger() }
+    catch (e) { toast(messageErreur(e), true) } finally { setEnvoi('') }
+  }
+
+  if (lectures === null) return null
+  return (
+    <div className="indexation" aria-live="polite">
+      {derniere ? (
+        <Badge ton={derniere.statut === 'termine' ? (derniere.pages_a_verifier.length ? 'attention' : 'ok')
+          : derniere.statut === 'echec' ? 'erreur' : 'info'} icone={derniere.statut === 'echec' ? 'alerte' : undefined}>
+          {ETAT_OCR[derniere.statut]}
+          {derniere.statut === 'termine' && ` · ${derniere.pages ?? 0} pages, ${derniere.pages_a_verifier.length} à vérifier${derniere.pages_a_verifier.length ? ` (p. ${derniere.pages_a_verifier.slice(0, 8).join(', ')}${derniere.pages_a_verifier.length > 8 ? '…' : ''})` : ''}`}
+          {derniere.statut === 'echec' && ` : ${ERREUR_OCR[derniere.erreur ?? ''] ?? derniere.erreur}`}
+        </Badge>
+      ) : !aDuTexte && <Badge ton="attention" icone="alerte">PDF scanné : pas de texte lisible par Dalila</Badge>}
+      {!aDuTexte && !active && (
+        <>
+          <Bouton petit variante="secondaire" icone="moteur" charge={envoi === 'fr'} disabled={!!envoi} onClick={() => demander('fr')}>Lire par OCR (français)</Bouton>
+          <Bouton petit variante="discret" charge={envoi === 'ar'} disabled={!!envoi} onClick={() => demander('ar')}>Lire par OCR (arabe)</Bouton>
+        </>
+      )}
+      {derniere?.statut === 'termine' && <p className="petit" style={{ margin: '6px 0 0' }}>
+        Texte obtenu par OCR, non relu : Dalila le cite en disant de vérifier sur le PDF. {derniere.moteur} · {derniere.duree_s ?? '?'} s.</p>}
+    </div>
   )
 }

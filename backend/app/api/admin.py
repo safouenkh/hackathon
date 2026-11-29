@@ -361,7 +361,13 @@ async def deposer_fichier(document_id: int, request: Request, compte: Connecte,
                 texte=lu.texte, raison=lu.raison, passages=passages, partie=partie,
                 a_verifier=partie not in ("contenu",))
         try:
-            return await run_in_threadpool(_ecrire, enregistrer)
+            resume = await run_in_threadpool(_ecrire, enregistrer)
+            if lu.raison == "pdf_sans_texte":        # PDF scanné : lu par OCR en arrière-plan (français par défaut)
+                try:
+                    resume["ocr"] = await run_in_threadpool(_demander_ocr, document_id, compte.identifiant, "fr")
+                except HTTPException as exc:
+                    resume["ocr"] = {"refus": exc.detail.get("code") if isinstance(exc.detail, dict) else "erreur"}
+            return resume
         except BaseException as exc:
             if place.get("cible") and place["cible"].exists():      # base non écrite : le fichier ne reste pas
                 place["cible"].unlink()
@@ -419,6 +425,42 @@ def indexer_document(document_id: int, compte: Connecte, taches: BackgroundTasks
         raise HTTPException(status_code=409, detail={"code": "aucun_passage"})
     taches.add_task(_indexer_en_fond, document_id, run)
     return {"run_id": run["run_id"], "version_id": run["version_id"], "passages": run["passages"]}
+
+
+# ---------- lecture OCR des PDF scannés (migration 0022) ----------
+
+class DemandeOcr(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    langue: Literal["fr", "ar"] = "fr"
+
+
+def _demander_ocr(document_id: int, compte: str, langue: str) -> dict:
+    """Met la dernière version (PDF sans texte) dans la file OCR et lance le travail en arrière-plan."""
+    from app.sources import ocr
+    try:
+        demande = _ecrire(lambda c: repo.demander_ocr(c, compte, document_id, langue))
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            raise HTTPException(status_code=409, detail={"code": "ocr_deja_demande"})
+        raise
+    if demande.get("refus"):
+        raise HTTPException(status_code=409 if demande["refus"] != "document_introuvable" else 404,
+                            detail={"code": demande["refus"]})
+    ocr.lancer(par=compte)
+    return demande
+
+
+@router.post("/documents/{document_id}/ocr", status_code=202)
+def demander_ocr(document_id: int, corps: DemandeOcr, compte: Connecte) -> dict:
+    """Lit par OCR le PDF scanné de la dernière version (texte non relu, pages mal lues « à vérifier »)."""
+    return _demander_ocr(document_id, compte.identifiant, corps.langue)
+
+
+@router.get("/documents/{document_id}/ocr")
+def lire_ocr(document_id: int, compte: Connecte) -> dict:
+    from app.sources import ocr
+    with _moteur().connect() as c:
+        return {"lectures": repo.lectures_ocr(c, document_id), "travail_en_cours": ocr.en_cours()}
 
 
 @router.get("/fichiers/{fichier_id}")

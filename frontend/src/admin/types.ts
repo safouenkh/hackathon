@@ -30,6 +30,14 @@ export interface DocumentDetail extends Document {
 export interface Depose {
   version_id: number; fichier: string; taille: number; sha256: string; texte: boolean
   sans_texte: string | null; passages: number
+  ocr?: { lecture_id?: number; statut?: string; refus?: string }   // PDF scanné : lecture OCR demandée
+}
+
+export interface LectureOcr {
+  id: number; version_id: number; langue: 'fr' | 'ar'; statut: 'en_attente' | 'en_cours' | 'termine' | 'echec'
+  moteur: string | null; pages: number | null; pages_a_verifier: number[]; score_moyen: number | null
+  passages: number | null; duree_s: number | null; erreur: string | null; demande_par: string; demande_le: string
+  debut_le: string | null; fin_le: string | null
 }
 
 export interface EntreeJournal {

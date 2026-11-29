@@ -21,7 +21,7 @@ TABLES = {
     "liens_organismes", "regimes_juridiques", "decisions_passages",
     "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages", "entretien_questions", "conversation_fiches",
     "avis_reponses", "apprentissage_parametres", "apprentissage_signaux", "apprentissage_candidats",
-    "apprentissage_synonymes", "apprentissage_journal",
+    "apprentissage_synonymes", "apprentissage_journal", "lectures_ocr",
 }
 
 
@@ -510,3 +510,31 @@ def test_0021_backend_public_enregistre_seulement_l_accord_accepte(conn):
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(requete)
         conn.execute("ROLLBACK TO SAVEPOINT s")
+
+
+# ---------- 0022 : lectures OCR ----------
+
+def test_0022_une_lecture_active_par_version_et_admin_demande_seulement(conn):
+    src = conn.execute("INSERT INTO assistant.sources (organisation, title, ingestion_mode) "
+                       "VALUES ('AFI', 'Cahier scanné', 'manuel') RETURNING id").fetchone()[0]
+    did = conn.execute("INSERT INTO assistant.documents (source_id, cle, type, title) VALUES (%s, 'test/ocr', 'test', 'OCR') "
+                       "RETURNING id", (src,)).fetchone()[0]
+    vid = conn.execute("INSERT INTO assistant.document_versions (document_id, sha256, media_type) "
+                       "VALUES (%s, %s, 'application/pdf') RETURNING id", (did, "a" * 64)).fetchone()[0]
+    conn.execute("SET ROLE assistant_gestion")
+    conn.execute("INSERT INTO assistant.lectures_ocr (document_id, version_id, langue, demande_par) VALUES (%s, %s, 'fr', 'admin')",
+                 (did, vid))
+    for requete, erreur in (
+            (("INSERT INTO assistant.lectures_ocr (document_id, version_id, langue, demande_par) VALUES (%s, %s, 'ar', 'admin')",
+              (did, vid)), psycopg.errors.UniqueViolation),                  # une seule lecture active par version
+            (("UPDATE assistant.lectures_ocr SET statut = 'termine' WHERE version_id = %s", (vid,)),
+             psycopg.errors.InsufficientPrivilege),                          # l'admin n'écrit pas le résultat
+            (("INSERT INTO assistant.lectures_ocr (document_id, version_id, langue, demande_par) VALUES (%s, %s, 'de', 'x')",
+              (did, vid)), psycopg.errors.CheckViolation)):
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(erreur):
+            conn.execute(*requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("RESET ROLE")
+    with pytest.raises(psycopg.errors.CheckViolation):          # un échec dit toujours pourquoi
+        conn.execute("UPDATE assistant.lectures_ocr SET statut = 'echec', fin_le = now() WHERE version_id = %s", (vid,))

@@ -4,7 +4,8 @@ Usage :
     .venv\\Scripts\\python.exe -m scripts.extraire_sources
 
 - HTML : texte principal avec trafilatura (Apache-2.0), sans menus ni pied de page ; tableaux gardés.
-- PDF : texte de chaque page avec pypdf, repères « <!-- page N --> ». Un PDF sans texte (image) est signalé.
+- PDF : texte de chaque page avec pypdf, repères « <!-- page N --> ». Un PDF sans texte (scanné) est lu par OCR
+  local (app.sources.ocr, français) depuis le 29/11 ; s'il reste sans texte, il est signalé.
 - En-tête : organisme, titre, lien, date de lecture, SHA-256 de la réponse brute.
 Le contenu est une DONNÉE non fiable : jamais exécuté, jamais pris pour une instruction.
 Sortie : sources-organismes/md/*.md et sources-organismes/extraction.json (bilan).
@@ -168,6 +169,20 @@ def _pdf_en_markdown(octets: bytes) -> tuple[str, int]:
     return "\n\n".join(parties).strip(), len(lecteur.pages)
 
 
+def _ocr(chemin: Path) -> str | None:
+    """PDF scanné : texte par OCR local, ou None si l'OCR n'est pas installé ou ne lit rien."""
+    try:
+        sys.path.insert(0, str(DOSSIER.parent / "backend"))
+        from app.sources import ocr
+        lu = ocr.lire(chemin, "fr")
+    except ImportError:
+        return None
+    except Exception as exc:              # noqa: BLE001 - scan illisible : signalé comme sans texte
+        print(f"OCR impossible ({type(exc).__name__}) : {chemin.name}")
+        return None
+    return lu.texte or None
+
+
 def _yaml(valeur) -> str:
     return json.dumps(valeur, ensure_ascii=False)        # chaîne JSON = scalaire YAML valide
 
@@ -198,6 +213,10 @@ def executer(urls: set[str] | None = None) -> dict:
             if e["type"] == "application/pdf":
                 texte, pages = _pdf_en_markdown(brut)
                 methode = "pypdf"
+                if len(re.sub(r"<!-- page \d+ -->|\s", "", texte)) < MIN_CARACTERES:
+                    ocr_texte = _ocr(DOSSIER / e["fichier"])
+                    if ocr_texte:
+                        texte, methode = ocr_texte, "ocr (texte non relu)"
             else:
                 from urllib.parse import urlsplit
                 texte, methode = _html_en_markdown(brut, conteneurs.get(urlsplit(url).netloc))

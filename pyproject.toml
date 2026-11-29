@@ -30,6 +30,13 @@ vecteurs = [
     "qdrant-client>=1.12",     # client Qdrant : Apache-2.0
     "FlagEmbedding>=1.3",      # modèle BAAI/bge-m3 (dense + lexical) : MIT
 ]
+# Lecture OCR des PDF scannés, en local (app.sources.ocr, scripts/lire_ocr.py). ATTENTION : pip remplace alors
+# torch CUDA par la version CPU (constaté le 29/11) ; réinstaller ensuite torch depuis l'index cu128 ci-dessus.
+ocr = [
+    "docling>=2.150",          # conversion des PDF, mise en page, tableaux : MIT
+    "rapidocr>=3.10",          # moteur OCR (PP-OCR, onnxruntime), français et arabe : Apache-2.0
+    "onnxruntime>=1.20",       # MIT
+]
 
 # Seul `backend` est du code Python à installer (migrations/ et ontology/ sont des données).
 [tool.setuptools.packages.find]
