@@ -1,7 +1,10 @@
-# Entretien guidé : banque de questions (BROUILLON à valider par Safouen, 29/11/2026)
+# Entretien guidé : banque de questions (validée par Safouen le 29/11/2026)
 
-Rien n'est en base. Après validation, ces lignes iront dans une table du schéma `assistant` (migration relue),
-modifiables par l'admin ; le code ne garde que la logique de choix.
+Source : `entretien/questions.json` (libellés fr, ar, en), importé dans `assistant.entretien_questions` (migration 0017)
+par `scripts.importer_entretien`. Le tableau ci-dessous en est le résumé ; la colonne « Prio. » d'origine a été
+réordonnée le 29/11 pour suivre l'exemple du document (appui et diplôme avant le terrain) : voir le fichier pour les
+priorités en vigueur. Règle de sélection : dans l'ordre de priorité ; une question en attente d'une réponse passe
+avant les moins prioritaires ; 6 questions par carte, 10 au total.
 
 ## Principe
 
@@ -31,7 +34,7 @@ modifiables par l'admin ; le code ne garde que la logique de choix.
 | 11 | `investisseur_etranger` | L'investisseur est-il étranger ? | choix : Oui · Non | profil = groupe/étranger, ou non déjà connu | `avantages.investisseur_etranger` |
 | 12 | `emplois` | Combien d'emplois prévus ? | nombre | stade ≠ Idée | `preparer_demande.projet.nombre_emplois` |
 | 13 | `export` | Produirez-vous pour l'export ? | choix : Totalement · En partie · Non | secteur = Industrie | `avantages.question` (régime exportateur), `demarches_administratives` (export) |
-| 14 | `accompagnement` | Quel appui cherchez-vous ? | choix multiple : Étude de marché / plan d'affaires · Financement · Hébergement de démarrage · Démarches administratives · Terrain | stade ∈ Idée, Étude en cours | `avantages.question` (organismes d'accompagnement, dont pépinières si les sources le disent) |
+| 14 | `accompagnement` | Quel appui cherchez-vous ? | choix multiple : Étude de marché et plan d'affaires · Financement · Hébergement de démarrage · Démarches administratives · Terrain | stade ∈ Idée, Étude en cours | `avantages.question` (organismes d'accompagnement, dont pépinières si les sources le disent) |
 | 15 | `diplome` | Êtes-vous diplômé (supérieur ou formation professionnelle) ? | choix : Oui · Non | profil = première entreprise ET stade ∈ Idée, Étude | condition écrite dans les sources des pépinières (APII, APIA) : vérifiée, jamais supposée |
 | 16 | `rejets` | L'activité produit-elle des rejets (liquides, gaz) ? | choix : Oui · Non · Je ne sais pas | secteur = Industrie | `demarches_administratives` (étude d'impact, assainissement), `regles_zone` |
 

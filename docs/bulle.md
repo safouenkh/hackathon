@@ -69,6 +69,27 @@ La carte est donc enregistrée avec le texte et réapparaît dans une conversati
   en relisant la page. Limites vues : le modèle a aussi donné le lien dans le tour de la carte ; une fois sur deux
   il a répondu en lettres arabes à un message en arabizi.
 
+## Entretien guidé et étude imprimable (29/11)
+
+« Je suis jeune diplômé, je veux lancer mon projet, guidez-moi » : Dalila appelle l'outil `entretien`
+(`backend/app/processing/entretien.py`). La banque de questions est en base (`assistant.entretien_questions`,
+migration 0017, importée depuis `entretien/questions.json` par `scripts.importer_entretien` ; résumé et décisions :
+`docs/entretien_questions.md`). Le code choisit les questions : ordre de priorité, conditions sur les réponses déjà
+données, une question en attente passe avant les moins prioritaires, 6 par carte, 10 au total ; la carte est posée
+par le code (comme `poser_questions`), libellés en fr, ar ou en. À la fin, l'outil rend `url_etude`.
+
+`/etude` (`backend/app/api/etude.py`, `backend/app/processing/etude.py`) : page HTML imprimable (bouton « Imprimer /
+enregistrer en PDF »), construite par le code à partir des outils `avantages`, `chercher_lots` (rayon de 50 km
+autour d'un équipement, écrit dans l'étude) et `demarches_administratives` ; chaque élément avec sa source, sa date
+et les avertissements en clair ; prochaines étapes seulement pour les sections présentes ; date de l'instantané des
+prix. Le lien ne porte que les réponses (aucune identité) ; tout est échappé ; CSP `default-src 'none'` avec un
+seul script autorisé par nonce. Pas de PDF côté serveur (aucune bibliothèque ajoutée).
+
+Essai réel du 29/11 (Gemini) : cartes 1-5, puis appui, diplôme et besoin de terrain, puis surface et budget
+(10 questions), puis le lien de l'étude ; rendu vérifié dans Chrome. Défauts trouvés et corrigés : une virgule dans
+un libellé de choix coupait la réponse (virgules interdites à l'import), le quota partait avant la surface (règle
+d'attente), le modèle avait commenté l'étude (consigne resserrée).
+
 ## API (`/api/dalila`, `backend/app/api/dalila.py`)
 
 | Route | Rôle |

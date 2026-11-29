@@ -121,3 +121,18 @@ def titres_parcours(conn: Connection, ids: list[int]) -> dict[int, dict]:
         WHERE p.id = ANY(:ids)
         LIMIT 100"""), {"ids": list(ids)}).mappings().all()
     return {r["id"]: {"parcours": r["parcours"], "service": r["service"]} for r in rows}
+
+
+# Entretien guidé : 10 questions au plus (demande de Safouen du 29/11/2026, texte exact : « un entretien de 10 questions »)
+MAX_QUESTIONS_ENTRETIEN = 10
+
+
+def questions_entretien(conn: Connection) -> list[dict]:
+    """Banque active de l'entretien guidé (migration 0017), dans l'ordre de priorité."""
+    rows = conn.execute(text("""
+        SELECT code, priorite, type, libelles, choix, unite, condition
+        FROM assistant.entretien_questions
+        WHERE actif
+        ORDER BY priorite, code
+        LIMIT 100""")).mappings().all()
+    return [dict(r) for r in rows]

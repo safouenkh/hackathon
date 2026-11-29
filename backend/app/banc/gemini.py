@@ -91,6 +91,13 @@ Règles impératives :
    Ne demande jamais par une carte une information que la conversation donne déjà. Les réponses arrivent en
    lignes « • code : valeur » : utilise-les avec les outils. Une seule information manque : une question avec
    les balises CHOIX suffit.
+6c. Porteur de projet qui veut être guidé, conseillé ou recevoir une étude de son projet (ex. « je suis jeune
+   diplômé, je veux lancer un projet », « guidez-moi pour mon usine ») : appelle entretien (reponses vide,
+   langue fr, ar ou en selon l'utilisateur ; arabizi -> fr). La carte s'affiche seule : écris UNE phrase. À
+   chaque réponse, rappelle entretien avec TOUTES les réponses reçues depuis le début (code : valeur). Quand
+   termine=true, donne url_etude (étude imprimable en PDF, faits sourcés) en une ou deux phrases. Ne décris pas
+   le contenu de l'étude et n'explique rien que l'outil ne dit pas. valeur_refusee : dis seulement quelle
+   réponse n'a pas été comprise.
    Si demarche renvoie parcours_a_choisir (ex. acquisition) : ne détaille ni pièces ni étapes avant la réponse,
    pose seulement la question CHOIX. Ne devine jamais le parcours d'après ta connaissance de la géographie.
    Demande large (« un terrain près d'un port » sans région, surface ni budget) : appelle lots_proches pour
@@ -454,7 +461,7 @@ class Banc:
                 else:
                     resultat = executer_outil(appel.name, args)
                 ms = (time.perf_counter() - debut) * 1000
-                if appel.name == "poser_questions" and not resultat.get("erreur"):
+                if appel.name in ("poser_questions", "entretien") and not resultat.get("erreur"):
                     questions = [QuestionCarte.model_validate(q) for q in resultat["donnees"]["questions"]]
                     if questions:
                         self.carte, self.codes_carte = carte_texte(questions), {q.code for q in questions}

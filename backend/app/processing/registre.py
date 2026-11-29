@@ -19,9 +19,10 @@ from app.processing.schemas import (
     ComparerLotsEntree, DemarcheDonnees, DemarcheEntree, DemarchesAdministrativesDonnees,
     DemarchesAdministrativesEntree, DetailsLotDonnees, DetailsLotEntree, DetailsZoneDonnees, DetailsZoneEntree,
     GuiderServiceDonnees, GuiderServiceEntree, LotsProchesDonnees, LotsProchesEntree, NoterBesoinDonnees,
-    NoterBesoinEntree, PoserQuestionsDonnees, PoserQuestionsEntree, PreparerDemandeDonnees, PreparerDemandeEntree,
+    EntretienDonnees, EntretienEntree, NoterBesoinEntree, PoserQuestionsDonnees, PoserQuestionsEntree, PreparerDemandeDonnees, PreparerDemandeEntree,
     ReglesZoneDonnees, ReglesZoneEntree, ServicesAfiDonnees, ServicesAfiEntree, SortieOutil,
 )
+from app.processing.entretien import entretien
 from app.processing.formulaire import noter_besoin
 from app.processing.questions import poser_questions
 from app.processing.regles import regles_zone
@@ -106,6 +107,12 @@ OUTILS: dict[str, Outil] = {o.nom: o for o in [
           "automatiquement sous ta réponse : ne recopie pas les questions. Jamais de question sur le nom, la CIN, "
           "le passeport, le téléphone, l'adresse ou l'e-mail (refusée).",
           PoserQuestionsEntree, PoserQuestionsDonnees, poser_questions),
+    Outil("entretien",
+          "Entretien guidé (10 questions au plus) pour un porteur de projet qui veut être guidé ou une étude de "
+          "son projet : la banque de questions (en base) choisit les questions selon ses réponses ; la carte "
+          "s'affiche automatiquement. Rappeler l'outil avec toutes les réponses reçues (lignes « • code : valeur ») "
+          "jusqu'à termine=true, puis donner url_etude (étude imprimable, faits sourcés).",
+          EntretienEntree, EntretienDonnees, entretien),
 ]}
 
 

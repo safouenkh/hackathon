@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.admin import router as admin_router
 from app.api.demandes import router as demandes_router
+from app.api.etude import router as etude_router
 from app.api.outils import router as outils_router
 from app.api.voix import router as voix_router
 from app.config import get_settings
@@ -42,6 +43,7 @@ _ORIGINES = [o.strip().rstrip("/") for o in get_settings().site_origines.split("
 app = FastAPI(title="Dalila (AFI) — backend", version="0.1.0", lifespan=cycle_de_vie)
 app.include_router(outils_router)
 app.include_router(demandes_router)
+app.include_router(etude_router)
 app.include_router(voix_router)
 app.include_router(admin_router)
 if _ORIGINES:

@@ -14,7 +14,7 @@ AVANT = {"avantages": "page_organisme", "connaissances_afi": "fiche_afi",
 
 def _ids_du_type(c, type_document):
     from sqlalchemy import text
-    return [r[0] for r in c.execute(text("SELECT id FROM assistant.documents WHERE type = :t ORDER BY id LIMIT 5000"),
+    return [r[0] for r in c.execute(text("SELECT id FROM assistant.documents WHERE type = :t AND actif ORDER BY id LIMIT 5000"),
                                     {"t": type_document}).all()]
 
 

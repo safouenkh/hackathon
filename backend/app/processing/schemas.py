@@ -763,6 +763,32 @@ class PoserQuestionsDonnees(_Strict):
     affichees: int
 
 
+class EntretienEntree(_Strict):
+    reponses: dict[str, str] = Field(
+        default_factory=dict, max_length=20,
+        description="Réponses déjà données : {code de question: réponse}, recopiées des lignes « • code : valeur » "
+                    "(codes avec _ à la place des espaces). Vide pour commencer.")
+    passees: list[str] = Field(default_factory=list, max_length=20,
+                               description="Codes des questions posées restées sans réponse.")
+    langue: Literal["fr", "ar", "en"] = Field(default="fr", description="Langue des questions de la carte.")
+
+    @model_validator(mode="after")
+    def _bornes(self):
+        for k, v in self.reponses.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{1,29}", k) or len(v) > 300:
+                raise ValueError(f"réponse invalide : {k[:30]}")
+        return self
+
+
+class EntretienDonnees(_Strict):
+    questions: list[QuestionCarte]              # prochaine carte (affichée par le code) ; vide : entretien fini
+    reponses: dict[str, str | list[str]]        # réponses reconnues (valeurs des choix)
+    posees: int
+    maximum: int
+    termine: bool
+    url_etude: str | None                       # page de l'étude, quand l'entretien est fini
+
+
 # ---------------------------------------------------------------------
 # BF24 : question hors des services, notée pour l'analyse des besoins
 # ---------------------------------------------------------------------
