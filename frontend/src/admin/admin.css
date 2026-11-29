@@ -620,13 +620,10 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--r-s); background: var(
 
 /* ---------- Conversation présentée comme une discussion (demande du 29/11) ---------- */
 .interrupteur-libelle { display: inline-flex; align-items: center; gap: 10px; font-size: .9rem; color: var(--texte-2); cursor: pointer; }
-.conversation-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 20px; align-items: start; }
-.conversation-fiches { display: grid; gap: 16px; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; }
+/* Fiches sous la conversation (demande de Safouen du 29/11), côte à côte quand la largeur le permet. */
+.conversation-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.conversation-fiches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
 .conversation-fiches .groupe { margin: 0; }
-@media (max-width: 1080px) {
-  .conversation-page { grid-template-columns: minmax(0, 1fr); }
-  .conversation-fiches { position: static; max-height: none; }
-}
 .fil { padding: 24px clamp(14px, 3vw, 32px); background: var(--surface-2); }
 .fil-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
 .fil-message { display: flex; gap: 10px; align-items: flex-end; max-width: min(760px, 86%); }

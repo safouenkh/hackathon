@@ -359,10 +359,10 @@ function PageConversation({ id }: { id: string }) {
               </ol>
             )}
           </section>
-          <aside className="conversation-fiches">
+          <section className="conversation-fiches" aria-label="Fiches">
             <div className="carte"><Profil p={d.profil} /></div>
             <div className="carte"><FicheEstimee id={d.id} f={d.fiche_ia} surMaj={(x) => setD({ ...d, fiche_ia: x })} /></div>
-          </aside>
+          </section>
         </div>
       )}
     </>

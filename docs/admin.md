@@ -48,7 +48,7 @@ droite (bulles foncées), heure sous chaque bulle. Les balises de la bulle sont 
 inséré : carte de questions (questions et choix, en lecture seule), réponses de carte (« question : réponse »),
 CHOIX en pastilles, LOT et ZONE en étiquettes, PDF et liens http(s) ou internes cliquables. Données retirées et écart
 du contrôle des chiffres restent toujours visibles ; modèle, durée, outils et sources derrière l'interrupteur
-« Détails techniques ». À droite (sous le fil sur écran étroit) : fiche du besoin et fiche estimée par l'IA.
+« Détails techniques ». Sous le fil : fiche du besoin et fiche estimée par l'IA (côte à côte si la largeur le permet).
 
 ## Fiche du promoteur (migration 0018, demande du 29/11)
 
