@@ -12,7 +12,11 @@ du site, qui appelle l'API de Dalila.
 SITE_ORIGINES=http://127.0.0.1:8002 DALILA_COOKIE_SECURISE=false  .venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8020
 # Site (dépôt AFI-)
 python redesign/server.py --port 8002
+# Carte des lots (dépôt AFI-, dossier gis) : cible du bouton « Réserver un terrain » (http://127.0.0.1:8001/)
+cd gis && python server.py --port 8001
 ```
+
+Sans le serveur de la carte, « Réserver un terrain » mène à une page injoignable (constaté le 29/11).
 
 L'adresse de l'API est dans `redesign/public/index.html` : `<meta name="dalila-api" content="http://127.0.0.1:8020/api/dalila">`.
 Le serveur du site en déduit sa règle de sécurité (`connect-src`) : une seule valeur à changer en production.
