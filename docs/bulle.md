@@ -202,6 +202,13 @@ lot 7079 » ; la carte répond `pret` puis `ok` (lot 7079), affiche « Ras El Mo
 lot 37 ; aucune erreur de console ni de CSP. La fenêtre « DISCLAMER » de la carte officielle s'affiche une fois au
 chargement (gardée telle quelle).
 
+**Carte en grand** (demande du 29/11) : le bouton « agrandir » du panneau ouvre la carte dans un nouvel onglet avec
+la dernière action de Dalila dans l'ancre, `#dalila=zone=931899&lots=6609,6610&focus=6610` (l'ancre n'est jamais
+envoyée au serveur). Le pont la lit quand la carte est ouverte seule et fait le même travail. Il n'accepte que des
+entiers (10 lots au plus) ; un lien venu d'ailleurs ne peut donc que montrer des lots, comme un visiteur qui clique.
+Essai du 29/11 (Chrome sans interface) : zone 931899 ouverte (77 lots dessinés) ; avec deux lots, les deux sont
+surlignés, la carte se centre sur le lot 2 et ouvre sa fiche ; une ancre invalide ne fait rien.
+
 ## Essais du 28/11
 
 - Navigateur réel (Chrome), site + API : question en français → réponse de Gemini en 13,2 s avec lot, zone et sources ;
