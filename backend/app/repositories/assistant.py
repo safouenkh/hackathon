@@ -109,3 +109,15 @@ def mentions_formulaire(conn: Connection, formulaire_id: int, langue: str) -> li
         ORDER BY section, ordre
         LIMIT 200"""), {"f": formulaire_id, "l": langue}).mappings().all()
     return [dict(r) for r in rows]
+
+
+def titres_parcours(conn: Connection, ids: list[int]) -> dict[int, dict]:
+    """id -> {parcours, service} : titres affichés dans « Mes demandes » (bulle)."""
+    if not ids:
+        return {}
+    rows = conn.execute(text("""
+        SELECT p.id, p.titre AS parcours, s.nom AS service
+        FROM assistant.parcours p JOIN assistant.services s ON s.id = p.service_id
+        WHERE p.id = ANY(:ids)
+        LIMIT 100"""), {"ids": list(ids)}).mappings().all()
+    return {r["id"]: {"parcours": r["parcours"], "service": r["service"]} for r in rows}

@@ -219,3 +219,57 @@ def test_conservation_visiteurs_30_jours_promoteurs_gardes(bulle):
         restantes = {str(r[0]) for r in a.execute("SELECT id FROM assistant.conversations WHERE id = ANY(%s::uuid[])",
                                                   ([vieille, gardee],))}
     assert restantes == {gardee}
+
+
+# ---------- formulaires déposés par un promoteur connecté (migration 0016) ----------
+
+def _envoi_demande():
+    from app.processing import formulaire
+    return {"parcours": "main-levee", "langue": "ar", "lot_ids": [], "valeurs": {"zone_industrielle": "Ras El Morj"},
+            "contact": {"telephone": "71 000 000"}, "consentement": True,
+            "consentement_version": formulaire.consentement().version}
+
+
+@pytest.fixture
+def demandes_a_supprimer():
+    with _admin() as a:
+        maxd = a.execute("SELECT coalesce(max(id), 0) FROM assistant.demandes").fetchone()[0]
+    yield
+    with _admin() as a:
+        a.execute("DELETE FROM assistant.demandes WHERE id > %s", (maxd,))
+
+
+@pytest.mark.usefixtures("demandes_a_supprimer")
+def test_depot_rattache_au_compte_et_liste_mes_demandes(bulle):
+    from app.api.dalila import accord
+    c = _client(bulle)
+    assert c.post("/demandes", json=_envoi_demande(), headers=H).json()["detail"]["code"] == "compte_requis"
+    assert c.get("/demandes").status_code == 401
+    email = f"promoteur-{uuid.uuid4().hex[:8]}@example.invalid"
+    c.post("/inscription", json={"email": email, "mot_de_passe": MDP, "accord_version": accord()["version"]}, headers=H)
+    assert c.post("/demandes", json=_envoi_demande()).status_code == 403          # en-tête anti-CSRF exigé
+    r = c.post("/demandes", json=_envoi_demande(), headers=H)
+    assert r.status_code == 201, r.text
+    ref = r.json()["reference"]
+    assert r.json()["compte"]["email"] == email
+    liste = c.get("/demandes").json()["demandes"]
+    assert [(d["reference"], d["consultee"]) for d in liste] == [(ref, False)]
+    assert liste[0]["service"] and "valeurs" not in liste[0] and "contact" not in liste[0]
+    with _admin() as a:
+        pid = a.execute("SELECT promoteur_id FROM assistant.demandes WHERE reference = %s", (ref,)).fetchone()[0]
+        assert pid == a.execute("SELECT id FROM assistant.promoteurs WHERE email = %s", (email,)).fetchone()[0]
+    # Un autre promoteur ne voit pas cette demande
+    autre = _client(bulle)
+    autre.post("/inscription", json={"email": f"autre-{uuid.uuid4().hex[:8]}@example.invalid", "mot_de_passe": MDP,
+                                     "accord_version": accord()["version"]}, headers=H)
+    assert autre.get("/demandes").json()["demandes"] == []
+
+
+@pytest.mark.usefixtures("demandes_a_supprimer")
+def test_depot_refuse_la_cin_comme_la_page(bulle):
+    from app.api.dalila import accord
+    c = _client(bulle)
+    c.post("/inscription", json={"email": f"promoteur-{uuid.uuid4().hex[:8]}@example.invalid", "mot_de_passe": MDP,
+                                 "accord_version": accord()["version"]}, headers=H)
+    r = c.post("/demandes", json=_envoi_demande() | {"contact": {"cin_numero": "01234567"}}, headers=H)
+    assert r.status_code == 422 and r.json()["detail"] == {"code": "champ_refuse", "champ": "cin_numero"}

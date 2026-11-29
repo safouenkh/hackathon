@@ -884,13 +884,16 @@ def demandes(c: Connection, formulaire: str | None, limite: int, decalage: int) 
     lignes = [dict(r) for r in c.execute(text(
         "SELECT d.id, d.reference, f.code AS formulaire, f.titre AS formulaire_titre, s.nom AS service_nom, "
         "p.code AS parcours, p.titre AS parcours_titre, d.langue, d.lot_ids, d.statut, d.envoyee_le, "
+        "d.consultee_le, pr.email AS promoteur_email, "
         "EXISTS (SELECT 1 FROM assistant.demande_contacts k WHERE k.demande_id = d.id) AS contact "
-        f"{base}{ou} ORDER BY d.envoyee_le DESC, d.id DESC LIMIT :n OFFSET :o"), p).mappings()]
+        f"{base} LEFT JOIN assistant.promoteurs pr ON pr.id = d.promoteur_id{ou} "
+        "ORDER BY d.envoyee_le DESC, d.id DESC LIMIT :n OFFSET :o"), p).mappings()]
+    nouvelles = c.execute(text("SELECT count(*) FROM assistant.demandes WHERE consultee_le IS NULL")).scalar_one()
     par_formulaire = [dict(r) for r in c.execute(text(
         "SELECT f.code, f.titre, count(d.id) AS demandes FROM assistant.formulaires f "
         "LEFT JOIN assistant.demandes d ON d.formulaire_id = f.id GROUP BY f.id, f.code, f.titre ORDER BY f.id LIMIT 50"
     )).mappings()]
-    return {"demandes": lignes, "total": total, "par_formulaire": par_formulaire}
+    return {"demandes": lignes, "total": total, "nouvelles": nouvelles, "par_formulaire": par_formulaire}
 
 
 def _champs_du_formulaire(c: Connection, formulaire_id: int, langue: str) -> list[dict]:
@@ -922,14 +925,20 @@ def demande(c: Connection, compte: str, demande_id: int) -> dict | None:
     d = c.execute(text(
         "SELECT d.id, d.reference, d.formulaire_id, f.code AS formulaire, f.titre AS formulaire_titre, s.nom AS service_nom, "
         "p.code AS parcours, p.titre AS parcours_titre, d.parcours_version_id, d.langue, d.lot_ids, d.valeurs, d.statut, "
-        "d.envoyee_le, k.valeurs AS contact, k.consentement_texte, k.consentement_le "
+        "d.envoyee_le, d.consultee_le, d.consultee_par, pr.email AS promoteur_email, "
+        "k.valeurs AS contact, k.consentement_texte, k.consentement_le "
         "FROM assistant.demandes d JOIN assistant.formulaires f ON f.id = d.formulaire_id "
         "JOIN assistant.parcours p ON p.id = d.parcours_id JOIN assistant.services s ON s.id = p.service_id "
+        "LEFT JOIN assistant.promoteurs pr ON pr.id = d.promoteur_id "
         "LEFT JOIN assistant.demande_contacts k ON k.demande_id = d.id WHERE d.id = :i LIMIT 1"),
         {"i": demande_id}).mappings().first()
     if d is None:
         return None
     d = dict(d)
+    if d["consultee_le"] is None:            # première ouverture : la demande n'est plus « nouvelle » (migration 0016)
+        d["consultee_le"], d["consultee_par"] = c.execute(text(
+            "UPDATE assistant.demandes SET consultee_le = now(), consultee_par = :a WHERE id = :i "
+            "AND consultee_le IS NULL RETURNING consultee_le, consultee_par"), {"a": compte, "i": demande_id}).one()
     projet, contact = d.pop("valeurs") or {}, d.pop("contact") or {}
     sections: list[dict] = []
     for ch in _champs_du_formulaire(c, d.pop("formulaire_id"), d["langue"]):

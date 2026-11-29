@@ -383,7 +383,8 @@ def _reference() -> str:
     return f"{tirage[:4]}-{tirage[4:]}"
 
 
-def envoyer_demande(e: EnvoiDemande, conn: Connection | None = None) -> DemandeEnvoyee:
+def envoyer_demande(e: EnvoiDemande, conn: Connection | None = None, promoteur_id: int | None = None) -> DemandeEnvoyee:
+    """Enregistre la demande relue (et le contact consenti) pour l'AFI ; `promoteur_id` : compte de la session."""
     with _connexion(conn) as c:
         try:
             s = _structure(c, e.parcours)
@@ -417,7 +418,8 @@ def envoyer_demande(e: EnvoiDemande, conn: Connection | None = None) -> DemandeE
             with moteur.begin() as w:
                 did, le = repo_ecriture.inserer_demande(
                     w, reference=reference, parcours_id=s.parcours["id"], version_id=s.parcours["version_id"],
-                    formulaire_id=s.formulaire["formulaire_id"], langue=e.langue, lot_ids=lot_ids, valeurs=valeurs)
+                    formulaire_id=s.formulaire["formulaire_id"], langue=e.langue, lot_ids=lot_ids, valeurs=valeurs,
+                    promoteur_id=promoteur_id)
                 repo_ecriture.inserer_contact(w, demande_id=did, valeurs=contact, consentement_texte=accord.texte)
             return DemandeEnvoyee(reference=reference, envoyee_le=le)
         except IntegrityError as exc:

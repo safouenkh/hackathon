@@ -34,10 +34,23 @@ export interface Envoi {
   langue_aide: string | null
 }
 
-export async function envoyerDemande(envoi: Envoi): Promise<DemandeEnvoyee> {
-  const r = await fetch('/api/demandes', {
+/** Promoteur connecté dans la bulle de Dalila (même serveur, cookie limité à /api/dalila) ; null sinon. */
+export async function compteDalila(): Promise<{ email: string } | null> {
+  try {
+    const r = await fetch('/api/dalila/etat', { credentials: 'same-origin' })
+    if (!r.ok) return null                      // bulle non activée sur ce serveur : envoi sans compte
+    return (await r.json()).compte ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Avec un compte : dépôt rattaché au compte (/api/dalila/demandes) ; sinon envoi anonyme comme avant. */
+export async function envoyerDemande(envoi: Envoi, avecCompte = false): Promise<DemandeEnvoyee> {
+  const r = await fetch(avecCompte ? '/api/dalila/demandes' : '/api/demandes', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(avecCompte ? { 'X-Dalila': '1' } : {}) },
     body: JSON.stringify(envoi),
   })
   if (!r.ok) throw await lireErreur(r)

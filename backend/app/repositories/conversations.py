@@ -141,6 +141,14 @@ def supprimer_conversation(c: Connection, conversation_id: str, promoteur_id: in
                      p | {"i": conversation_id}).rowcount == 1
 
 
+def mes_demandes(c: Connection, promoteur_id: int, limite: int = 50) -> list[dict]:
+    """Demandes envoyées par ce promoteur (migration 0016) : liste sans contenu ni contact."""
+    return [dict(r) for r in c.execute(text(
+        "SELECT reference, parcours_id, langue, cardinality(lot_ids) AS lots, envoyee_le, consultee_le "
+        "FROM assistant.demandes WHERE promoteur_id = :p ORDER BY envoyee_le DESC, id DESC LIMIT :n"),
+        {"p": promoteur_id, "n": limite}).mappings()]
+
+
 def purger(c: Connection, jours_visiteurs: float) -> dict[str, int]:
     """Conservation décidée le 28/11 : conversations de visiteurs (sans compte) supprimées après `jours_visiteurs`
     jours sans message ; visiteurs sans conversation et inactifs depuis aussi longtemps, supprimés.

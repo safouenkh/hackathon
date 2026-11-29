@@ -353,6 +353,32 @@ def test_0015_mot_de_passe_jamais_en_clair_et_proprietaire_obligatoire(conn):
     conn.rollback()
 
 
+# ---------- 0016 : demandes des promoteurs, suivi « consultée » ----------
+
+def test_0016_promoteur_lit_sa_liste_sans_contenu_et_admin_marque_seulement_la_consultation(conn):
+    conn.execute("SET ROLE assistant_ecriture")
+    conn.execute("SELECT id, reference, parcours_id, envoyee_le, consultee_le FROM assistant.demandes "
+                 "WHERE promoteur_id = 1 LIMIT 5").fetchall()
+    for requete in ("SELECT valeurs FROM assistant.demandes LIMIT 1",
+                    "SELECT consultee_par FROM assistant.demandes LIMIT 1",
+                    "UPDATE assistant.demandes SET consultee_le = now(), consultee_par = 'x'",
+                    "SELECT valeurs FROM assistant.demande_contacts LIMIT 1"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(requete)
+        conn.rollback()
+        conn.execute("SET ROLE assistant_ecriture")
+    conn.rollback()
+    conn.execute("SET ROLE assistant_gestion")
+    conn.execute("UPDATE assistant.demandes SET consultee_le = now(), consultee_par = 'admin' WHERE id = -1")
+    for requete in ("UPDATE assistant.demandes SET valeurs = '{}'::jsonb WHERE id = -1",
+                    "UPDATE assistant.demandes SET promoteur_id = NULL WHERE id = -1",
+                    "DELETE FROM assistant.demandes WHERE id = -1"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(requete)
+        conn.rollback()
+        conn.execute("SET ROLE assistant_gestion")
+
+
 # ---------- 0010 : lieux de dépôt saisis par l'admin ----------
 
 def test_role_gestion_cree_et_publie_un_brouillon_sans_toucher_au_publie(conn):

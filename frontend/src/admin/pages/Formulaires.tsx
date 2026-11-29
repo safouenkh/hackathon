@@ -15,14 +15,15 @@ const sur = (u: string | null) => (u && /^(https?:\/\/|\/)/i.test(u) ? u : null)
 interface DemandeLigne {
   id: number; reference: string; formulaire: string; formulaire_titre: string; service_nom: string; parcours: string
   parcours_titre: string; langue: string; lot_ids: number[]; statut: string; envoyee_le: string; contact: boolean
+  consultee_le: string | null; promoteur_email: string | null
 }
 interface Demandes {
-  demandes: DemandeLigne[]; total: number; page: number; par_page: number
+  demandes: DemandeLigne[]; total: number; nouvelles: number; page: number; par_page: number
   par_formulaire: { code: string; titre: string; demandes: number }[]
 }
 interface DemandeDetail extends Omit<DemandeLigne, 'contact'> {
   sections: { code: string; libelle: string; champs: { code: string; libelle: string; categorie: string; valeur: string; unite: string | null }[] }[]
-  a_un_contact: boolean; consentement_texte: string | null; consentement_le: string | null
+  a_un_contact: boolean; consentement_texte: string | null; consentement_le: string | null; consultee_par: string | null
   lots: { lot_id: number; numero: string | null; zone_nom: string | null; surface_m2: number | null; statut: string | null }[]
 }
 
@@ -56,6 +57,7 @@ function FormulairesRecus() {
   const req = new URLSearchParams({ page: String(page), par_page: '25' })
   if (formulaire) req.set('formulaire', formulaire)
   const liste = useRessource(() => api.get<Demandes>(`/demandes?${req}`), [req.toString()])
+  const fermer = () => { setOuverte(null); liste.recharger() }        // « Nouveau » disparaît après ouverture
   const d = liste.donnees
   const pages = d ? Math.max(1, Math.ceil(d.total / d.par_page)) : 1
   const tous = d?.par_formulaire.reduce((n, f) => n + f.demandes, 0) ?? 0
@@ -82,14 +84,15 @@ function FormulairesRecus() {
         ) : (
           <div className="tableau-conteneur" aria-busy={liste.charge}>
             <table className="tableau">
-              <thead><tr><th>Référence</th><th>Service demandé</th><th>Formulaire</th><th>Lots</th><th>Contact</th><th>Reçu le</th></tr></thead>
+              <thead><tr><th>Référence</th><th>Service demandé</th><th>Formulaire</th><th>Promoteur</th><th>Lots</th><th>Contact</th><th>Reçu le</th></tr></thead>
               <tbody>
                 {d?.demandes.map((x) => (
                   <tr key={x.id} className="cliquable" tabIndex={0} onClick={() => setOuverte(x.id)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOuverte(x.id) } }}>
-                    <td className="code">{x.reference}</td>
+                    <td className="code">{x.reference}{!x.consultee_le && <> <Badge ton="attention">Nouveau</Badge></>}</td>
                     <td className="cellule-titre">{x.service_nom}<span>{x.parcours_titre}</span></td>
                     <td className="petit">{x.formulaire_titre} · {LANGUES[x.langue] ?? x.langue}</td>
+                    <td className="petit">{x.promoteur_email ?? 'Sans compte'}</td>
                     <td className="petit chiffre">{x.lot_ids.length || '—'}</td>
                     <td>{x.contact ? <Badge ton="ok" icone="coche">Consenti</Badge> : <Badge>Sans contact</Badge>}</td>
                     <td className="petit">{dateHeure(x.envoyee_le)}</td>
@@ -110,9 +113,9 @@ function FormulairesRecus() {
         )}
       </div>
       <p className="note info" style={{ marginTop: 16 }}><Icone nom="info" taille={18} />Ce n'est pas le dépôt officiel : l'investisseur
-        dépose encore le formulaire signé à l'AFI. Les CIN, passeports et signatures ne sont jamais enregistrés. Le compte du
-        promoteur sera relié à ses formulaires avec le site de l'équipe.</p>
-      <PanneauDemande id={ouverte} surFermer={() => setOuverte(null)} />
+        dépose encore le formulaire signé à l'AFI. Les CIN, passeports et signatures ne sont jamais enregistrés. Un formulaire
+        envoyé par un promoteur connecté porte son compte ; « Nouveau » : pas encore ouvert.</p>
+      <PanneauDemande id={ouverte} surFermer={fermer} />
     </>
   )
 }
@@ -138,6 +141,8 @@ function PanneauDemande({ id, surFermer }: { id: number | null; surFermer: () =>
             <Badge ton="info">{d.formulaire_titre}</Badge>
             <Badge>{LANGUES[d.langue] ?? d.langue}</Badge>
             <Badge>Reçu le {dateHeure(d.envoyee_le)}</Badge>
+            <Badge>{d.promoteur_email ? `Compte : ${d.promoteur_email}` : 'Sans compte'}</Badge>
+            {d.consultee_le && <Badge>Consulté le {dateHeure(d.consultee_le)} par {d.consultee_par}</Badge>}
           </div>
           {d.lots.length > 0 && (
             <section className="groupe">

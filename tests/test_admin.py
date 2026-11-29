@@ -755,6 +755,8 @@ def test_formulaires_recus_listes_sans_valeurs(client, demande_de_test):
         assert r["total"] == a.execute("SELECT count(*) FROM assistant.demandes").fetchone()[0]
     ligne = next(x for x in r["demandes"] if x["id"] == demande_de_test["id"])
     assert ligne["contact"] and ligne["formulaire"] == "demande_service_administratif" and ligne["service_nom"]
+    assert ligne["consultee_le"] is None and ligne["promoteur_email"] is None      # nouvelle, envoyée sans compte
+    assert r["nouvelles"] >= 1
     assert "test@example.invalid" not in str(r) and "Mainlevée du lot" not in str(r)      # liste : ni valeurs ni contact
     assert {f["code"] for f in r["par_formulaire"]} == {"demande_acquisition", "demande_service_administratif"}
     seul = client.get("/api/admin/demandes", params={"formulaire": "demande_acquisition"}).json()
@@ -772,6 +774,11 @@ def test_formulaire_recu_ouvert_champ_par_champ_et_journalise(client, compte, de
     with _admin() as a:      # l'ouverture d'un contact est tracée
         assert a.execute("SELECT count(*) FROM assistant.journal_admin WHERE compte = %s AND action = 'consulter' "
                          "AND objet = 'demande' AND objet_id = %s", (compte, str(demande_de_test["id"]))).fetchone()[0] == 1
+    assert d["consultee_par"] == compte and d["consultee_le"]                     # n'est plus « nouvelle »
+    premiere = d["consultee_le"]
+    assert client.get(f"/api/admin/demandes/{demande_de_test['id']}").json()["consultee_le"] == premiere   # inchangée
+    ligne = next(x for x in client.get("/api/admin/demandes").json()["demandes"] if x["id"] == demande_de_test["id"])
+    assert ligne["consultee_le"] == premiere
     assert client.get("/api/admin/demandes/999999999").status_code == 404
 
 

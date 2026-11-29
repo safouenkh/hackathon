@@ -1,7 +1,7 @@
 # Espace administrateur (phase 5, 28/11/2026)
 
 Page : `/admin` (React, `frontend/admin.html`, `frontend/src/admin/`). API : `/api/admin/*` (`backend/app/api/admin.py`).
-Migrations : `0009_admin.sql`, `0010_depot_admin.sql`, `0011_documents_admin.sql`, `0012_liens_organismes.sql`, `0013_regimes.sql`, `0014_demandes_admin.sql`, `0015_conversations.sql`. Tests : `tests/test_admin.py`, `tests/test_migrations.py`.
+Migrations : `0009_admin.sql`, `0010_depot_admin.sql`, `0011_documents_admin.sql`, `0012_liens_organismes.sql`, `0013_regimes.sql`, `0014_demandes_admin.sql`, `0015_conversations.sql`, `0016_demandes_promoteurs.sql`. Tests : `tests/test_admin.py`, `tests/test_migrations.py`.
 
 ## Pages
 
@@ -33,7 +33,12 @@ régime, fiches AFI) ; les fichiers des pages retirées restent dans `frontend/s
   L'accord dit que les coordonnées sont « transmises à l'AFI pour traiter cette demande et me recontacter » : l'admin
   les lit ; **chaque ouverture d'une demande avec contact est écrite au journal** (action « consulter »).
 - Le rôle `assistant_gestion` lit les demandes et les contacts, sans pouvoir les modifier ni les supprimer.
-- Lien avec le compte du promoteur : avec le site de l'équipe (comptes promoteurs), pas encore là.
+- Lien avec le compte du promoteur (migration 0016, demande du 29/11) : un promoteur connecté dans la bulle qui
+  envoie le formulaire le dépose sur son compte (`POST /api/dalila/demandes`, compte pris de la session) ; la page
+  formulaire le lui dit avant l'envoi. Il retrouve la liste dans la bulle (« Mes demandes » : référence, démarche,
+  date, consultée ou non), jamais le contenu. Sans compte, l'envoi reste anonyme comme avant.
+- Liste admin : colonne « Promoteur » (e-mail du compte ou « Sans compte ») et badge **Nouveau** tant que la demande
+  n'a pas été ouverte ; la première ouverture note la date et l'auteur (`consultee_le`, `consultee_par`).
 
 ## Démarches SICAD : ajout et relecture
 

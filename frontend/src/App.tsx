@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { chargerFormulaire, envoyerDemande, ErreurApi } from './api'
+import { chargerFormulaire, compteDalila, envoyerDemande, ErreurApi } from './api'
 import { Champ } from './Champ'
 import { Impression, mentionVisible } from './Impression'
 import { langueInterface, sens, textes, type Textes } from './textes'
@@ -8,7 +8,7 @@ import type { Avertissement, ChampPage, DemandeEnvoyee, FormulairePage, Valeurs 
 type Etape = 'remplir' | 'relire' | 'envoye'
 // Avertissements utiles sur cette page (les prix ne figurent pas sur le formulaire).
 const AVERTISSEMENTS_PAGE = new Set(['point_a_verifier', 'lot_non_disponible', 'lot_introuvable', 'donnee_non_fraiche',
-  'valeur_non_preremplie', 'gouvernorat_non_reconnu', 'lot_orphelin', 'statut_inconnu'])
+  'valeur_non_preremplie', 'valeur_refusee', 'gouvernorat_non_reconnu', 'lot_orphelin', 'statut_inconnu'])
 
 export default function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), [])
@@ -166,6 +166,8 @@ function Relire({ page, valeurs, retour, envoye, t, ui }: {
   const [envoi, setEnvoi] = useState<'non' | 'encours'>('non')
   const [resultat, setResultat] = useState<DemandeEnvoyee | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
+  const [compte, setCompte] = useState<{ email: string } | null>(null)
+  useEffect(() => { compteDalila().then(setCompte) }, [])
   const tous = champs(page)
   const garder = (cat: string) => Object.fromEntries(tous
     .filter((c) => c.categorie === cat && (valeurs[c.code] ?? '').trim())
@@ -181,7 +183,7 @@ function Relire({ page, valeurs, retour, envoye, t, ui }: {
       const r = await envoyerDemande({
         parcours: page.parcours, langue: page.langue, lot_ids: page.lots.map((l) => l.lot_id), valeurs: projet,
         contact, consentement: accord, consentement_version: page.consentement.version, langue_aide: ui,
-      })
+      }, compte !== null)
       setResultat(r)
       envoye()
     } catch (e) {
@@ -196,6 +198,7 @@ function Relire({ page, valeurs, retour, envoye, t, ui }: {
         <h2>{t.envoyeTitre}</h2>
         <p className="reference">{t.reference} : <strong dir="ltr">{resultat.reference}</strong></p>
         <p>{t.rappelDepot}</p>
+        {compte && <p>{t.envoyeCompte}</p>}
         <button type="button" onClick={() => window.print()}>{t.imprimer}</button>
         <p className="aide">{t.imprimerAide}</p>
       </section>
@@ -231,6 +234,7 @@ function Relire({ page, valeurs, retour, envoye, t, ui }: {
           <span>{page.consentement.texte}</span>
         </label>
       </div>
+      {compte && <p className="aide">{t.compteRattache.replace('{email}', compte.email)}</p>}
       {!Object.keys(contact).length && <p className="aide">{t.aucunContact}</p>}
       {erreur && <p className="erreur" role="alert">{erreur}</p>}
       <div className="actions">

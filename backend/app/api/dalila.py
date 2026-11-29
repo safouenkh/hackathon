@@ -19,15 +19,19 @@ import re
 from pathlib import Path
 from typing import Annotated
 
+import psycopg
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.admin import securite
 from app.config import get_settings
-from app.db import EcritureIndisponible, get_engine_ecriture
+from app.db import EcritureIndisponible, get_engine, get_engine_ecriture
+from app.processing.formulaire import DemandeRefusee, envoyer_demande
+from app.processing.schemas import EnvoiDemande
 from app.repositories import conversations as repo
+from app.repositories.assistant import titres_parcours
 
 log = logging.getLogger(__name__)
 COOKIE_SESSION = "dalila_session"
@@ -261,6 +265,50 @@ def creer_app(origines: list[str]) -> FastAPI:
         return {"reponse": tour.reponse, "sources": tour.sources, "a_confirmer": tour.a_confirmer,
                 "donnees_masquees": list(tour.donnees_masquees), "duree_s": round(tour.duree_ms / 1000, 1),
                 "conversation": {"id": cid, "titre": conv["titre"] or " ".join(tour.question_masquee.split())[:120]}}
+
+    # ---------- formulaires déposés par un promoteur connecté (migration 0016) ----------
+
+    @sous.post("/demandes", status_code=201)
+    def deposer(demande: EnvoiDemande, response: Response,
+                dalila_session: Annotated[str | None, Cookie()] = None) -> dict:
+        """Même envoi que la page formulaire (POST /api/demandes), rattaché au compte de la session. Ce n'est pas le
+        dépôt officiel ; rien n'est envoyé sans le clic de l'investisseur (BF11)."""
+        q = qui(response, False, dalila_session, None)
+        if q.promoteur is None:
+            raise HTTPException(status_code=401, detail={"code": "compte_requis"})
+        cle = f"depot:{q.promoteur_id}"                  # même borne que les messages (envois en masse)
+        if limite_messages.bloque(cle):
+            raise HTTPException(status_code=429, detail={"code": "trop_de_messages"})
+        limite_messages.echec(cle)
+        try:
+            envoyee = envoyer_demande(demande, promoteur_id=q.promoteur_id)
+        except DemandeRefusee as exc:
+            raise HTTPException(status_code=422, detail={"code": exc.code, "champ": exc.champ})
+        except EcritureIndisponible:
+            raise HTTPException(status_code=503, detail={"code": "envoi_indisponible"})
+        except DBAPIError as exc:
+            if isinstance(exc.orig, psycopg.errors.RaiseException):      # refus du déclencheur de contrôle
+                raise HTTPException(status_code=422, detail={"code": "champ_refuse", "champ": None})
+            log.warning("bulle : dépôt d'une demande, erreur de base %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={"code": "base_indisponible"})
+        return envoyee.model_dump(mode="json") | {"compte": compte_public(q.promoteur)}
+
+    @sous.get("/demandes")
+    def lister_demandes(response: Response, dalila_session: Annotated[str | None, Cookie()] = None) -> dict:
+        """« Mes demandes » : référence, démarche, date, consultée ou non par l'AFI ; jamais le contenu."""
+        q = qui(response, False, dalila_session, None)
+        if q.promoteur is None:
+            raise HTTPException(status_code=401, detail={"code": "compte_requis"})
+        with moteur().connect() as c:
+            lignes = repo.mes_demandes(c, q.promoteur_id)
+        try:
+            with get_engine().connect() as c:
+                titres = titres_parcours(c, list({l["parcours_id"] for l in lignes}))
+        except SQLAlchemyError:
+            titres = {}
+        return {"demandes": [{"reference": l["reference"], "langue": l["langue"], "lots": l["lots"],
+                              "envoyee_le": l["envoyee_le"], "consultee": l["consultee_le"] is not None,
+                              **titres.get(l["parcours_id"], {"parcours": None, "service": None})} for l in lignes]}
 
     @sous.delete("/conversations/{cid}")
     def supprimer(cid: str, response: Response, dalila_session: Annotated[str | None, Cookie()] = None,
