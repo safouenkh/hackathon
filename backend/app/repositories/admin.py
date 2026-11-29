@@ -1025,7 +1025,26 @@ def conversation_admin(c: Connection, conversation_id: str) -> dict | None:
         "cree_le FROM assistant.conversation_messages WHERE conversation_id = CAST(:i AS uuid) ORDER BY id LIMIT 400"),
         {"i": conversation_id}).mappings()]
     d["profil"] = profil_du_besoin([m["outils"] for m in d["messages"] if m["role"] == "utilisateur"])
+    # Faits : questions notées comme besoins non couverts (outil noter_besoin), sans modèle
+    d["profil"]["besoins_non_couverts"] = list(dict.fromkeys(
+        a["arguments"]["question"] for m in d["messages"] if m["role"] == "utilisateur" for a in (m["outils"] or [])
+        if a.get("outil") == "noter_besoin" and (a.get("arguments") or {}).get("question")))[:10]
+    f = c.execute(text("SELECT fiche, messages_lus, modele, genere_par, genere_le FROM assistant.conversation_fiches "
+                       "WHERE conversation_id = CAST(:i AS uuid) LIMIT 1"), {"i": conversation_id}).mappings().first()
+    d["fiche_ia"] = (dict(f) | {"a_jour": f["messages_lus"] == len(d["messages"])}) if f else None
     return d
+
+
+def enregistrer_fiche(c: Connection, compte: str, conversation_id: str, fiche: dict, messages_lus: int,
+                      modele: str) -> None:
+    """Fiche estimée par l'IA (migration 0018) : remplacée à chaque génération ; la génération est journalisée."""
+    c.execute(text(
+        "INSERT INTO assistant.conversation_fiches (conversation_id, fiche, messages_lus, modele, genere_par) "
+        "VALUES (CAST(:i AS uuid), CAST(:f AS jsonb), :n, :m, :p) ON CONFLICT (conversation_id) DO UPDATE SET fiche = EXCLUDED.fiche, "
+        "messages_lus = EXCLUDED.messages_lus, modele = EXCLUDED.modele, genere_par = EXCLUDED.genere_par, "
+        "genere_le = now()"), {"i": conversation_id, "f": json.dumps(fiche, ensure_ascii=False), "n": messages_lus, "m": modele, "p": compte})
+    journaliser(c, compte, "generer_fiche", "conversation", conversation_id,
+                apres={"modele": modele, "messages_lus": messages_lus})
 
 
 def promoteurs_admin(c: Connection, q: str | None, limite: int, decalage: int) -> tuple[list[dict], int]:

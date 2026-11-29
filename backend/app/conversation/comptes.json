@@ -1,9 +1,9 @@
 {
-  "version": "2026-11-28",
-  "description": "Texte affiché à l'inscription d'un promoteur dans la bulle Dalila. Écrit par l'équipe (pas un texte de l'AFI) ; une nouvelle rédaction exige une nouvelle version. La version acceptée est enregistrée avec le compte.",
+  "version": "2026-11-29",
+  "description": "Texte affiché à l'inscription d'un promoteur dans la bulle Dalila. Écrit par l'équipe (pas un texte de l'AFI) ; une nouvelle rédaction exige une nouvelle version. La version acceptée est enregistrée avec le compte. 2026-11-29 : ajout de la fiche de synthèse estimée par l'IA (demande de Safouen).",
   "textes": {
-    "fr": "J’accepte que mon adresse e-mail serve à mon compte et que mes conversations avec Dalila soient gardées pour que je les retrouve, jusqu’à ce que je les supprime. L’AFI peut les lire pour améliorer son service. Je n’écris dans la conversation ni ma carte d’identité, ni mon passeport, ni mon téléphone.",
-    "en": "I agree that my e-mail address is used for my account and that my conversations with Dalila are kept so I can find them again, until I delete them. AFI may read them to improve its service. I do not write my identity card, passport or phone number in the conversation.",
-    "ar": "أوافق على استعمال بريدي الإلكتروني لحسابي وعلى حفظ محادثاتي مع دليلة حتى أجدها لاحقاً، إلى أن أحذفها. يمكن للوكالة العقارية الصناعية الاطلاع عليها لتحسين خدماتها. لا أكتب في المحادثة رقم بطاقة التعريف ولا جواز السفر ولا الهاتف."
+    "fr": "J’accepte que mon adresse e-mail serve à mon compte et que mes conversations avec Dalila soient gardées pour que je les retrouve, jusqu’à ce que je les supprime. L’AFI peut les lire pour améliorer son service, et un agent de l’AFI peut en faire préparer par l’IA une fiche de synthèse (besoin, stade du projet, impression générale), présentée comme une estimation. Je n’écris dans la conversation ni ma carte d’identité, ni mon passeport, ni mon téléphone.",
+    "en": "I agree that my e-mail address is used for my account and that my conversations with Dalila are kept so I can find them again, until I delete them. AFI may read them to improve its service, and an AFI agent may have the AI prepare a summary sheet from them (need, project stage, overall impression), presented as an estimate. I do not write my identity card, passport or phone number in the conversation.",
+    "ar": "أوافق على استعمال بريدي الإلكتروني لحسابي وعلى حفظ محادثاتي مع دليلة حتى أجدها لاحقاً، إلى أن أحذفها. يمكن للوكالة العقارية الصناعية الاطلاع عليها لتحسين خدماتها، ويمكن لأحد أعوانها أن يطلب من الذكاء الاصطناعي إعداد بطاقة ملخصة منها (الحاجة، مرحلة المشروع، الانطباع العام) تُقدَّم على أنها تقدير. لا أكتب في المحادثة رقم بطاقة التعريف ولا جواز السفر ولا الهاتف."
   }
 }

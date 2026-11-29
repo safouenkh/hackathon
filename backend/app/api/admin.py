@@ -828,6 +828,30 @@ def lire_conversation(cid: Annotated[str, Path(pattern=_UUID)], compte: Connecte
     return d
 
 
+@router.post("/conversations/{cid}/fiche")
+def generer_fiche(cid: Annotated[str, Path(pattern=_UUID)], compte: Connecte) -> dict:
+    """Fiche promoteur estimée par l'IA (migration 0018) : un appel au modèle à chaque clic, résultat gardé."""
+    from app.admin import parametres as params
+    from app.conversation import fiche
+    with _moteur().connect() as c:
+        d = repo.conversation_admin(c, cid)
+    if d is None:
+        raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
+    s = params.effectifs(get_settings())
+    cle = s.gemini_api_key.get_secret_value()
+    if not cle:          # la fiche utilise l'API Gemini (moteur retenu le 28/11) ; le modèle local n'est pas branché ici
+        raise HTTPException(status_code=503, detail={"code": "cle_gemini_absente"})
+    from google import genai
+    client = genai.Client(api_key=cle)
+    modeles = list(dict.fromkeys([s.gemini_model, *[m.strip() for m in s.gemini_fallback_models.split(",") if m.strip()]]))
+    try:
+        f, modele = fiche.generer(d["messages"], client, modeles)
+    except fiche.FicheIndisponible as exc:
+        raise HTTPException(status_code=422 if exc.code == "conversation_vide" else 503, detail={"code": exc.code})
+    _ecrire(lambda c: repo.enregistrer_fiche(c, compte.identifiant, cid, f, len(d["messages"]), modele))
+    return {"fiche": f, "messages_lus": len(d["messages"]), "modele": modele, "a_jour": True}
+
+
 @router.get("/promoteurs")
 def lister_promoteurs(compte: Connecte, q: Annotated[str | None, Query(max_length=100)] = None,
                       page: Annotated[int, Query(ge=1, le=1000)] = 1,

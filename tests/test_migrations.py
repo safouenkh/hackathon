@@ -19,7 +19,7 @@ TABLES = {
     "besoins_non_couverts", "document_chunks", "zone_complements", "regles_orientation", "demarches_externes", "fichiers",
     "categories", "document_categories", "admin_comptes", "admin_sessions", "journal_admin", "parametres",
     "liens_organismes", "regimes_juridiques", "decisions_passages",
-    "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages", "entretien_questions",
+    "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages", "entretien_questions", "conversation_fiches",
 }
 
 

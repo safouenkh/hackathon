@@ -1,7 +1,7 @@
 # Espace administrateur (phase 5, 28/11/2026)
 
 Page : `/admin` (React, `frontend/admin.html`, `frontend/src/admin/`). API : `/api/admin/*` (`backend/app/api/admin.py`).
-Migrations : `0009_admin.sql`, `0010_depot_admin.sql`, `0011_documents_admin.sql`, `0012_liens_organismes.sql`, `0013_regimes.sql`, `0014_demandes_admin.sql`, `0015_conversations.sql`, `0016_demandes_promoteurs.sql`. Tests : `tests/test_admin.py`, `tests/test_migrations.py`.
+Migrations : `0009_admin.sql`, `0010_depot_admin.sql`, `0011_documents_admin.sql`, `0012_liens_organismes.sql`, `0013_regimes.sql`, `0014_demandes_admin.sql`, `0015_conversations.sql`, `0016_demandes_promoteurs.sql`, `0017_entretien.sql`, `0018_fiches_conversations.sql`. Tests : `tests/test_admin.py`, `tests/test_migrations.py`.
 
 ## Pages
 
@@ -17,7 +17,7 @@ régime, fiches AFI) ; les fichiers des pages retirées restent dans `frontend/s
 | Avantages et incitations | les organismes et les seules pages lues chez eux, avec leur état (lu et nombre de passages, échec, lien seul) ; **Ajouter un organisme** (nom + première page) ; icône **+** sur chaque organisme pour lui ajouter un lien ; modifier, désactiver (ses documents aussi), relire, ouvrir le document lu ; liens encore à trouver |
 | Démarches SICAD | 127 fiches (secteur, type, organismes, domaines) avec le lien de la fiche officielle ; filtres ; **Ajouter une démarche** (lien de la fiche SICAD) et icône de **relecture** de chaque fiche (voir plus bas) ; la fiche du document s'ouvre au clic |
 | Formulaires | **Formulaires reçus** : formulaires remplis et envoyés par les investisseurs (deux formulaires : acquisition, service administratif), ouverts champ par champ avec le contact consenti ; **Lieux de dépôt** : services de chaque formulaire, lieu de dépôt (saisie, voir plus bas) |
-| Conversations | échanges de la bulle Dalila du site (promoteurs et visiteurs), fiche du besoin de chaque conversation (voir `docs/bulle.md`) |
+| Conversations | échanges de la bulle Dalila du site (promoteurs et visiteurs), fiche du besoin de chaque conversation (voir `docs/bulle.md`) et **fiche du promoteur** estimée par l'IA (voir plus bas) |
 | Promoteurs | comptes créés dans la bulle : conversations, dernière activité, connexion ; désactiver (ferme ses sessions), jamais supprimer |
 | Visiteurs | navigateurs sans compte (identifiant anonyme), nombre de conversations, date d'effacement prévue (30 jours) |
 | Moteur IA | Gemini (API gratuite, moteur retenu le 28/11) ; modèle local `qwen3.5:4b` (Ollama) installé en option |
@@ -39,6 +39,21 @@ régime, fiches AFI) ; les fichiers des pages retirées restent dans `frontend/s
   date, consultée ou non), jamais le contenu. Sans compte, l'envoi reste anonyme comme avant.
 - Liste admin : colonne « Promoteur » (e-mail du compte ou « Sans compte ») et badge **Nouveau** tant que la demande
   n'a pas été ouverte ; la première ouverture note la date et l'auteur (`consultee_le`, `consultee_par`).
+
+## Fiche du promoteur (migration 0018, demande du 29/11)
+
+Dans le panneau d'une conversation :
+- **Faits, sans modèle** : critères des outils appelés (dont les réponses de l'entretien guidé : profil, stade,
+  besoin de terrain…) et **questions sans réponse notées par Dalila** (outil `noter_besoin`).
+- **Estimation de l'IA** (badge) : résumé, besoin, secteur, stade du projet, sentiment, prochaine action, questions
+  restées sans réponse. Générée seulement au clic « Générer / Actualiser » (un appel à Gemini, `POST
+  /api/admin/conversations/{id}/fiche`), gardée dans `assistant.conversation_fiches` avec le nombre de messages lus ;
+  « plus à jour » quand de nouveaux messages arrivent. Le modèle lit les textes enregistrés (données personnelles
+  déjà masquées). Une question citée n'est gardée que si elle figure dans un message de la personne. Chaque
+  génération est écrite au journal (« generer_fiche »). Quota épuisé : message `quota_depasse`, rien n'est écrit.
+- Annonce : accord d'inscription version 2026-11-29 et note des visiteurs de la bulle (fr, en, ar). Les comptes
+  créés avant gardent la version qu'ils ont acceptée (2026-11-28).
+- Essai réel du 29/11 : fiche d'une conversation d'entretien (8 messages) en 2,1 s (gemini-3.1-flash-lite, par repli).
 
 ## Démarches SICAD : ajout et relecture
 

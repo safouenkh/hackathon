@@ -16,8 +16,14 @@ interface Message {
   outils: { outil: string; arguments: Record<string, unknown> }[]; sources: { titre?: string; url?: string; date?: string }[]
   a_confirmer: { texte: string; note: string }[]; controle_ok: boolean | null; duree_ms: number | null; modele: string | null; cree_le: string
 }
+interface FicheIA {
+  resume: string; besoin: string; secteur: string; stade: string; sentiment: string
+  questions_sans_reponse: string[]; prochaine_action: string
+}
 interface ConvDetail extends Omit<ConvLigne, 'messages'> {
-  messages: Message[]; profil: { outils: Record<string, number>; criteres: Record<string, unknown[]> }
+  messages: Message[]
+  profil: { outils: Record<string, number>; criteres: Record<string, unknown[]>; besoins_non_couverts: string[] }
+  fiche_ia: { fiche: FicheIA; messages_lus: number; modele: string; genere_par: string; genere_le: string; a_jour: boolean } | null
 }
 interface Promoteur {
   id: number; email: string; nom_affiche: string | null; actif: boolean; cree_le: string; derniere_connexion: string | null
@@ -37,13 +43,19 @@ const CRITERES: Record<string, string> = {
   secteur: 'Secteur', service: 'Service AFI', parcours: 'Démarche', lot_id: 'Lot (id)', lot_ids: 'Lots (id)',
   numero: 'Numéro de lot', pres_de: 'Près de', distance_max_km: 'Distance maximum (km)', investisseur_etranger: 'Investisseur étranger',
   nombre_emplois: 'Emplois', surface_souhaitee_m2: 'Surface souhaitée (m²)', statuts: 'Statuts', categorie: 'Catégorie',
+  profil: 'Profil (entretien)', stade: 'Stade (entretien)', besoin_terrain: 'Besoin de terrain', surface_m2: 'Surface (m²)',
+  budget_terrain_dt: 'Budget terrain (DT)', proximite: 'Proximité', accompagnement: 'Appui recherché', diplome: 'Diplômé',
+  emplois: 'Emplois', export: 'Export', rejets: 'Rejets', champs: 'Champs du formulaire',
 }
 const OUTILS_NOMS: Record<string, string> = {
   chercher_lots: 'Recherche de lots', details_lot: 'Fiche de lot', comparer_lots: 'Comparaison de lots', lots_proches: 'Lots proches',
   details_zone: 'Fiche de zone', avantages: 'Avantages', services_afi: 'Services AFI', demarche: 'Démarche AFI',
   guider_service: 'Guide de démarche', preparer_demande: 'Formulaire prérempli', regles_zone: 'Règles de zone',
   demarches_administratives: 'Démarches SICAD', connaissances_afi: 'Fiches AFI', noter_besoin: 'Besoin non couvert',
+  poser_questions: 'Carte de questions', entretien: 'Entretien guidé',
 }
+const STADES: Record<string, string> = { idee: 'Idée', etude: 'Étude', financement: 'Financement trouvé', pret: 'Prêt à démarrer', extension: 'Extension', inconnu: 'Inconnu' }
+const SENTIMENTS: Record<string, string> = { satisfait: 'Satisfait', neutre: 'Neutre', hesitant: 'Hésitant', mecontent: 'Mécontent', inconnu: 'Inconnu' }
 const LANGUES: Record<string, string> = { fr: 'Français', ar: 'Arabe', aeb: 'Tunisien', en: 'Anglais', de: 'Allemand', tr: 'Turc', arq: 'Algérien', ayl: 'Libyen' }
 const ignoree = (k: string) => ['limite', 'tri', 'position', 'type', 'langue', 'uniquement_avec_lots_disponibles', 'point'].includes(k)
 
@@ -154,6 +166,53 @@ function Profil({ p }: { p: ConvDetail['profil'] }) {
           <p className="aide">D'après les recherches que Dalila a faites pour cette personne ; rien n'est déduit.</p>
         </>
       )}
+      {p.besoins_non_couverts.length > 0 && (
+        <>
+          <h4 className="etiquette" style={{ marginTop: 14 }}>Questions sans réponse (notées par Dalila)</h4>
+          <ul className="petit">{p.besoins_non_couverts.map((q) => <li key={q} dir="auto">{q}</li>)}</ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+function FicheEstimee({ id, f, surMaj }: { id: string; f: ConvDetail['fiche_ia']; surMaj: (x: ConvDetail['fiche_ia']) => void }) {
+  const toast = useToast()
+  const [enCours, setEnCours] = useState(false)
+  const generer = async () => {
+    setEnCours(true)
+    try {
+      const r = await api.post<{ fiche: FicheIA; messages_lus: number; modele: string; a_jour: boolean }>(`/conversations/${id}/fiche`, {})
+      surMaj({ ...r, genere_par: 'vous', genere_le: new Date().toISOString() })
+    } catch (e) { toast(messageErreur(e), true) } finally { setEnCours(false) }
+  }
+  const x = f?.fiche
+  return (
+    <section className="groupe">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <h3 className="etiquette">Fiche du promoteur <Badge ton="attention">Estimation de l'IA</Badge></h3>
+        <Bouton petit variante={f ? 'discret' : undefined} icone="verifier" disabled={enCours} onClick={generer}>
+          {enCours ? 'Génération…' : f ? 'Actualiser' : 'Générer'}</Bouton>
+      </div>
+      {!x ? <p className="petit" style={{ margin: 0 }}>Pas encore générée. Un clic envoie les messages (données personnelles déjà retirées) au modèle, une seule fois.</p> : (
+        <>
+          {!f!.a_jour && <p className="note"><Icone nom="alerte" taille={16} />De nouveaux messages sont arrivés depuis : actualisez si besoin.</p>}
+          <p dir="auto" style={{ marginTop: 0 }}>{x.resume}</p>
+          <dl className="champs-recus">
+            <div className="champ-recu"><dt>Besoin</dt><dd dir="auto">{x.besoin}</dd></div>
+            <div className="champ-recu"><dt>Secteur</dt><dd dir="auto">{x.secteur}</dd></div>
+            <div className="champ-recu"><dt>Stade du projet</dt><dd>{STADES[x.stade] ?? x.stade}</dd></div>
+            <div className="champ-recu"><dt>Sentiment</dt><dd>{SENTIMENTS[x.sentiment] ?? x.sentiment}</dd></div>
+            <div className="champ-recu"><dt>Prochaine action</dt><dd dir="auto">{x.prochaine_action}</dd></div>
+          </dl>
+          {x.questions_sans_reponse.length > 0 && <>
+            <h4 className="etiquette" style={{ marginTop: 14 }}>Questions restées sans réponse</h4>
+            <ul className="petit">{x.questions_sans_reponse.map((q) => <li key={q} dir="auto">{q}</li>)}</ul>
+          </>}
+          <p className="aide">Estimée par {f!.modele} sur {f!.messages_lus} messages, le {dateHeure(f!.genere_le)} ({f!.genere_par}). À vérifier en lisant les échanges ;
+            les questions citées sont recopiées des messages de la personne.</p>
+        </>
+      )}
     </section>
   )
 }
@@ -175,6 +234,7 @@ function PanneauConversation({ id, surFermer }: { id: string | null; surFermer: 
       {!d ? <Chargement lignes={8} /> : (
         <>
           <Profil p={d.profil} />
+          <FicheEstimee id={d.id} f={d.fiche_ia} surMaj={(x) => setD({ ...d, fiche_ia: x })} />
           <section className="groupe">
             <h3 className="etiquette">Échanges</h3>
             <ol className="echanges">
