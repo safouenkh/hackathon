@@ -12,6 +12,8 @@ from difflib import SequenceMatcher
 from typing import Any
 
 BALISE_RE = re.compile(r"\[\[(?:ZONE|LOT|CHOIX|PDF):[^\]]*\]\]")
+# Carte de questions ajoutée par le code (app.processing.questions) : ce sont des questions, pas des faits.
+_CARTE_RE = re.compile(r"\[\[QUESTION:[^\]\n]*\]\]")
 # 218 540 / 218540 / 3,5 / 1.800 ; espaces fines et insécables acceptées comme séparateur de milliers
 _NOMBRE_RE = re.compile(r"(?<![\w.,/])\d{1,3}(?:[   ]\d{3})+(?:[.,]\d+)?(?![\w])|(?<![\w.,/])\d+(?:[.,]\d+)?(?![\w])")
 _PUCE_RE = re.compile(r"(?m)^\s*\d{1,2}[.)]\s")
@@ -45,6 +47,7 @@ def _interpretations(jeton: str) -> set[float]:
 def nombres_du_texte(texte: str) -> list[str]:
     t = (texte or "").translate(_CHIFFRES_ARABES)
     t = BALISE_RE.sub(" ", t)          # les nombres des balises sont contrôlés avec les balises
+    t = _CARTE_RE.sub(" ", t)
     t = _PUCE_RE.sub(" ", t)           # « 1. », « 2) » : numérotation de liste
     t = _DATE_RE.sub(" ", t)
     return [m.group(0).strip() for m in _NOMBRE_RE.finditer(t)]
@@ -79,7 +82,7 @@ _MOT_ARABE_RE = re.compile(r"[؀-ۿ]+")
 
 def lettres_arabes_hors_outils(reponse: str, sorties_outils: list[dict]) -> list[str]:
     """Mots en lettres arabes d'une réponse en arabizi, sauf ceux recopiés des outils (noms de lots, de zones)."""
-    t = BALISE_RE.sub(" ", reponse or "")
+    t = _CARTE_RE.sub(" ", BALISE_RE.sub(" ", reponse or ""))
     source = json.dumps(sorties_outils, ensure_ascii=False)
     return [m for m in dict.fromkeys(_MOT_ARABE_RE.findall(t)) if m not in source]
 

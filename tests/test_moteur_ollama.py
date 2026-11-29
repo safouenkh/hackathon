@@ -54,7 +54,7 @@ def test_requete_locale_avec_consignes_outils_et_reglages():
     assert corps["messages"][0]["role"] == "system" and "Tu es Dalila" in corps["messages"][0]["content"]
     assert corps["messages"][1] == {"role": "user", "content": "bonjour"}
     noms = [o["function"]["name"] for o in corps["tools"]]
-    assert "chercher_lots" in noms and "details_zone" in noms and len(noms) == 14
+    assert "chercher_lots" in noms and "details_zone" in noms and len(noms) == 15
     assert all(o["type"] == "function" and o["function"]["parameters"]["type"] == "object" for o in corps["tools"])
     assert banc.jetons == {"entree": 120, "sortie": 7}
 

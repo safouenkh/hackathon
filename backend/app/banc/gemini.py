@@ -15,7 +15,9 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.banc.controle import BALISE_RE, controler, message_correction, reparer_balises, valeurs_des_sources
 from app.processing.confidentialite import masquer
+from app.processing.questions import carte_texte, reponses_de_carte, retirer_cartes
 from app.processing.registre import OUTILS, executer
+from app.processing.schemas import QuestionCarte
 
 MAX_ETAPES = 8   # appels successifs au modèle par question (borne le coût et les boucles)
 NOMBRES_DES_CONSIGNES = "loi n° 93-120"   # seuls nombres des consignes qu'une réponse peut citer
@@ -80,6 +82,15 @@ Règles impératives :
    Si l'utilisateur nomme ou décrit clairement un document (« raf3 yed », « copie conforme », « talab mta3 … »),
    enchaîne directement avec l'outil suivant : ne demande pas de confirmation. La question à choix sert
    seulement quand plusieurs services restent possibles.
+6b. Question qui demande PLUSIEURS informations de l'investisseur avant de pouvoir répondre (ex. « aidez-moi à
+   choisir un terrain », « quels avantages pour mon projet ? » sans activité, région, surface ni budget) : appelle
+   poser_questions avec toutes les questions utiles (2 à 10), chacune avec un code court en français. Boutons
+   (choix) quand les réponses possibles sont connues ou viennent d'un outil ; champ libre (texte) sinon ; nombre
+   avec son unité pour une surface, un montant ou un nombre d'emplois (jamais de tranches inventées). Écris
+   ensuite UNE phrase d'introduction : la carte s'affiche sous ta réponse, ne recopie pas les questions.
+   Ne demande jamais par une carte une information que la conversation donne déjà. Les réponses arrivent en
+   lignes « • code : valeur » : utilise-les avec les outils. Une seule information manque : une question avec
+   les balises CHOIX suffit.
    Si demarche renvoie parcours_a_choisir (ex. acquisition) : ne détaille ni pièces ni étapes avant la réponse,
    pose seulement la question CHOIX. Ne devine jamais le parcours d'après ta connaissance de la géographie.
    Demande large (« un terrain près d'un port » sans région, surface ni budget) : appelle lots_proches pour
@@ -278,6 +289,9 @@ def creer_banc(settings, journal=print) -> "Banc":
 
 
 class Banc:
+    carte: str = ""                          # valeurs par défaut (aussi pour un Banc créé sans __init__)
+    codes_carte: set[str] = frozenset()
+
     def __init__(self, client, modele: str, journal=print, modeles_repli: list[str] | None = None,
                  langue_de=None, delai_question_s: float = DELAI_QUESTION_S, horloge=time.perf_counter):
         from google.genai import types
@@ -307,9 +321,12 @@ class Banc:
         self.resultats: list[dict[str, Any]] = []      # sorties d'outils de toute la conversation (contrôle BNF1)
         self.question_masquee = ""                     # dernière question, données personnelles retirées
         self.donnees_masquees: tuple[str, ...] = ()    # types de données retirées de la dernière question
+        self.carte = ""                                # carte de questions du tour (poser_questions), ajoutée par le code
+        self.codes_carte: set[str] = set()             # codes de la dernière carte (reconnaître ses réponses)
 
     def reset(self) -> None:
         self.historique = []
+        self.carte, self.codes_carte = "", set()
         self.balises_outils = set()
         self.dernier_tour = []
         self.resultats = []
@@ -321,6 +338,8 @@ class Banc:
         if self.langue_de is None:
             return
         if self.consigne_langue and f"[[CHOIX:{question}]]" in self.balises_outils:
+            return
+        if self.consigne_langue and reponses_de_carte(question, self.codes_carte):   # réponses à une carte
             return
         from app.langue.client import est_arabizi
 
@@ -358,6 +377,7 @@ class Banc:
         debut_question = self.horloge()
         taille_avant = len(self.historique)
         self.dernier_tour = []
+        self.carte = ""
         # BNF9 : aucune donnée personnelle ne part vers le LLM ; elle se saisit sur la page du formulaire.
         masque = masquer(question)
         question, self.question_masquee, self.donnees_masquees = masque.texte, masque.texte, masque.types
@@ -398,6 +418,7 @@ class Banc:
             appels = rep.function_calls or []
             if not appels:
                 texte, _ = reparer_balises(retirer_consigne_langue(rep.text or ""), self.balises_outils)
+                texte = retirer_cartes(texte)
                 if corrections:
                     defauts = self.controler(question, texte)
                     if not defauts["ok"]:
@@ -406,7 +427,7 @@ class Banc:
                         self.historique.append(t.Content(role="user", parts=[t.Part.from_text(
                             text=message_correction(defauts))]))
                         continue
-                return texte
+                return f"{texte}\n\n{self.carte}".strip() if self.carte else texte
             reponses = []
             for appel in appels:
                 args = dict(appel.args or {})
@@ -421,6 +442,10 @@ class Banc:
                 else:
                     resultat = executer_outil(appel.name, args)
                 ms = (time.perf_counter() - debut) * 1000
+                if appel.name == "poser_questions" and not resultat.get("erreur"):
+                    questions = [QuestionCarte.model_validate(q) for q in resultat["donnees"]["questions"]]
+                    if questions:
+                        self.carte, self.codes_carte = carte_texte(questions), {q.code for q in questions}
                 self.balises_outils |= {b["texte"] for b in resultat.get("balises", [])}
                 self.resultats.append(resultat)
                 codes = [a["code"] for a in resultat.get("avertissements", [])]

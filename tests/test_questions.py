@@ -1,0 +1,137 @@
+"""Carte de questions (demande du 29/11) : l'agent pose plusieurs questions d'un coup, en boutons ou champs libres.
+
+La carte est ajoutée à la réponse par le code (jamais recopiée par le modèle) ; aucune question sur l'identité.
+"""
+import pytest
+from pydantic import ValidationError
+
+from app.processing.questions import CARTE_RE, carte_texte, poser_questions, reponses_de_carte
+from app.processing.registre import executer
+from app.processing.schemas import PoserQuestionsEntree
+
+genai_types = pytest.importorskip("google.genai.types")
+
+
+def _q(code, type_="texte", libelle="Quelle est votre activité ?", **kw):
+    return {"code": code, "type": type_, "libelle": libelle, **kw}
+
+
+def test_carte_avec_choix_texte_et_nombre():
+    r = executer("poser_questions", {"questions": [
+        _q("secteur", "choix", "Dans quel secteur ?", choix=["Industrie", "Agriculture", "Services"]),
+        _q("activite", "texte", "Quelle activité exactement ?"),
+        _q("surface_m2", "nombre", "Quelle surface ?", unite="m²"),
+    ]})
+    assert r.outil == "poser_questions" and r.donnees.affichees == 3 and r.avertissements == []
+    assert r.balises == []            # le modèle ne recopie rien : la carte est ajoutée par le code
+    carte = carte_texte(r.donnees.questions)
+    assert carte.splitlines() == [
+        "[[QUESTION:secteur|choix|Dans quel secteur ?|Industrie;Agriculture;Services|]]",
+        "[[QUESTION:activite|texte|Quelle activité exactement ?||]]",
+        "[[QUESTION:surface_m2|nombre|Quelle surface ?||m²]]",
+    ]
+
+
+def test_separateurs_neutralises_dans_les_textes():
+    r = executer("poser_questions", {"questions": [
+        _q("forme", "choix", "Forme [juridique] | statut ?", choix=["SARL; SA", "Personne [physique]"])]})
+    carte = carte_texte(r.donnees.questions)
+    assert carte == "[[QUESTION:forme|choix|Forme (juridique) / statut ?|SARL, SA;Personne (physique)|]]"
+    assert CARTE_RE.fullmatch(carte)
+
+
+@pytest.mark.parametrize("libelle", ["Quel est votre nom ?", "Votre numéro de téléphone ?", "Numéro de CIN ?",
+                                     "What is your phone number?", "ما هو رقم هاتفك؟", "Votre adresse e-mail ?",
+                                     "Numéro de passeport ?"])
+def test_question_sur_l_identite_refusee(libelle):
+    r = executer("poser_questions", {"questions": [_q("activite"), _q("x_info", "texte", libelle)]})
+    assert [q.code for q in r.donnees.questions] == ["activite"]
+    assert [(a.code.value, a.detail) for a in r.avertissements] == [("question_refusee", "x_info")]
+
+
+def test_nombre_d_emplois_n_est_pas_un_nom():
+    r = executer("poser_questions", {"questions": [_q("emplois", "nombre", "Combien d'emplois prévus ?")]})
+    assert r.donnees.affichees == 1
+
+
+@pytest.mark.parametrize("questions", [
+    [],                                                               # aucune question
+    [_q(f"q{i}") for i in range(11)],                                 # plus de 10
+    [_q("a"), _q("a")],                                               # code en double (et trop court)
+    [_q("secteur"), _q("secteur")],                                   # code en double
+    [_q("secteur", "choix", choix=["Seul"])],                         # un choix ne suffit pas
+    [_q("activite", "texte", choix=["A", "B"])],                      # texte avec des choix
+    [_q("Secteur Activité")],                                         # code non conforme
+])
+def test_entrees_invalides(questions):
+    with pytest.raises(ValidationError):
+        PoserQuestionsEntree.model_validate({"questions": questions})
+
+
+def test_reponses_de_carte_reconnues():
+    assert reponses_de_carte("• secteur : Industrie\n• surface m2 : 2000", {"secteur", "surface_m2"})
+    assert not reponses_de_carte("• secteur : Industrie\nautre chose", {"secteur"})
+    assert not reponses_de_carte("bonjour", {"secteur"})
+
+
+def test_voix_lit_seulement_les_questions():
+    from app.langue.client import texte_a_lire
+    t = texte_a_lire("Deux questions.\n\n[[QUESTION:secteur|choix|Dans quel secteur ?|Industrie;Services|]]\n"
+                     "[[QUESTION:budget_dt|nombre|Quel budget total ?||DT]]")
+    assert t == "Deux questions. Dans quel secteur? Quel budget total?"   # espace avant « ? » déjà retirée
+
+
+# ---------- dans la boucle de l'agent (faux modèle) ----------
+
+def _reponse(*parts):
+    return genai_types.GenerateContentResponse(
+        candidates=[genai_types.Candidate(content=genai_types.Content(role="model", parts=list(parts)))])
+
+
+class _FauxModeles:
+    def __init__(self, reponses):
+        self.reponses = list(reponses)
+
+    def generate_content(self, model, contents, config):
+        return self.reponses.pop(0)
+
+
+class _FauxClient:
+    def __init__(self, reponses):
+        self.models = _FauxModeles(reponses)
+
+
+def test_la_carte_est_ajoutee_par_le_code_une_seule_fois():
+    from app.banc.gemini import Banc
+    args = {"questions": [_q("secteur", "choix", "Dans quel secteur ?", choix=["Industrie", "Services"]),
+                          _q("budget_dt", "nombre", "Quel budget total ?", unite="DT")]}
+    client = _FauxClient([
+        _reponse(genai_types.Part.from_function_call(name="poser_questions", args=args)),
+        # le modèle recopie (mal) une balise QUESTION : elle est retirée, la vraie carte est ajoutée
+        _reponse(genai_types.Part.from_text(text="Quelques questions :\n[[QUESTION:secteur|choix|Secteur ?|A;B|]]")),
+    ])
+    banc = Banc(client, "faux", journal=lambda _l: None)
+    r = banc.poser("Je veux lancer un projet, aidez-moi")
+    assert r == ("Quelques questions :\n\n"
+                 "[[QUESTION:secteur|choix|Dans quel secteur ?|Industrie;Services|]]\n"
+                 "[[QUESTION:budget_dt|nombre|Quel budget total ?||DT]]")
+    assert banc.controler("Je veux lancer un projet, aidez-moi", r)["ok"]   # pas de faux « nombre inventé »
+
+
+def test_reponse_a_la_carte_garde_la_langue_de_la_conversation():
+    from app.banc.gemini import Banc
+    args = {"questions": [_q("secteur", "choix", "Chnowa el secteur ?", choix=["Industrie", "Services"])]}
+    client = _FauxClient([
+        _reponse(genai_types.Part.from_function_call(name="poser_questions", args=args)),
+        _reponse(genai_types.Part.from_text(text="9olli chwaya 3al projet")),
+        _reponse(genai_types.Part.from_text(text="behi")),
+    ])
+    langues = []
+
+    def langue_de(texte):
+        langues.append(texte)
+        return ("aeb", "[Langue du message de l'utilisateur : arabizi]")
+    banc = Banc(client, "faux", journal=lambda _l: None, langue_de=langue_de)
+    banc.poser("n7eb nbda projet")
+    banc.poser("• secteur : Industrie")
+    assert langues == ["n7eb nbda projet"]          # la réponse à la carte ne change pas la langue

@@ -29,6 +29,24 @@ enchères de sa copie ; sur 400 lots testés, 399 ont le même identifiant, la m
 `[[ZONE:id]]` la liste filtrée (`#terrains?zone_id=<id>`), `[[PDF]]` un lien, le formulaire prérempli un lien vers la
 page formulaire de Dalila. Sources et points « à confirmer auprès de l'AFI » s'affichent sous la réponse.
 
+## Carte de questions (29/11)
+
+Quand Dalila a besoin de plusieurs informations avant de répondre, elle appelle l'outil `poser_questions`
+(`backend/app/processing/questions.py`) : 1 à 10 questions, chacune à boutons (`choix`), à cases (`choix_multiple`)
+ou à champ libre (`texte`, `nombre` avec unité). Le **code** ajoute la carte à la fin de la réponse, une balise par
+question : `[[QUESTION:code|type|libellé|choix1;choix2|unité]]` ; une balise QUESTION écrite par le modèle est retirée.
+La carte est donc enregistrée avec le texte et réapparaît dans une conversation rouverte.
+
+- Questions sur l'identité (nom, CIN, passeport, téléphone, adresse, e-mail, signature, en fr/en/ar/arabizi) refusées
+  par l'outil (`question_refusee`) : elles se saisissent seulement sur la page du formulaire.
+- La bulle envoie les réponses en un seul message, une ligne par question : `• code : valeur` (unité ajoutée aux
+  nombres : « 20000000 DT » n'est pas pris pour un téléphone par le masquage) ; 500 caractères au plus ; la carte
+  se désactive après l'envoi. Ce message garde la langue de la conversation (comme un clic sur un bouton CHOIX).
+- Le contrôle des chiffres ignore la carte (ce sont des questions) ; la voix lit seulement les questions.
+- Essais réels du 29/11 (Gemini 3.5 flash-lite) : carte posée en français (3 questions), en arabizi (4) et en arabe
+  (4, dont « investisseur étranger ? » oui/non) ; réponses à la carte en français → `chercher_lots` appelé avec
+  gouvernorat, surface et budget (0 lot : vérifié en appelant l'outil). Rendu et envoi vérifiés dans Chrome (fr, ar).
+
 ## API (`/api/dalila`, `backend/app/api/dalila.py`)
 
 | Route | Rôle |

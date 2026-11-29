@@ -19,7 +19,7 @@ from app.config import get_settings
 
 # Langues sans voix dédiée dans le service : lues avec une voix arabe générique, en le signalant (BF8).
 DIALECTES_ARABES = {"aeb", "arq", "ayl"}
-_BALISE = re.compile(r"\[\[(ZONE|LOT|CHOIX|PDF):([^\]]*)\]\]")
+_BALISE = re.compile(r"\[\[(ZONE|LOT|CHOIX|PDF|QUESTION):([^\]]*)\]\]")
 TAILLE_AUDIO_MAX = 20 * 1024 * 1024          # même borne que le service
 
 
@@ -210,6 +210,9 @@ def texte_a_lire(reponse: str, langue: str | None = None) -> str:
             return contenu.rsplit(":", 1)[-1] if ":" in contenu else ""
         if type_ == "CHOIX":
             return contenu
+        if type_ == "QUESTION":                 # code|type|libellé|choix|unité : seule la question se lit
+            parties = contenu.split("|")
+            return parties[2] if len(parties) > 2 else ""
         return contenu.split(":", 1)[1] if ":" in contenu else contenu
     t = _BALISE.sub(libelle, reponse or "")
     t = re.sub(r"\[([^\]]+)\]\((?:https?://|/)[^)]*\)", r"\1", t)    # [texte](lien) -> texte

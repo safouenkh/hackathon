@@ -19,10 +19,11 @@ from app.processing.schemas import (
     ComparerLotsEntree, DemarcheDonnees, DemarcheEntree, DemarchesAdministrativesDonnees,
     DemarchesAdministrativesEntree, DetailsLotDonnees, DetailsLotEntree, DetailsZoneDonnees, DetailsZoneEntree,
     GuiderServiceDonnees, GuiderServiceEntree, LotsProchesDonnees, LotsProchesEntree, NoterBesoinDonnees,
-    NoterBesoinEntree, PreparerDemandeDonnees, PreparerDemandeEntree, ReglesZoneDonnees, ReglesZoneEntree,
-    ServicesAfiDonnees, ServicesAfiEntree, SortieOutil,
+    NoterBesoinEntree, PoserQuestionsDonnees, PoserQuestionsEntree, PreparerDemandeDonnees, PreparerDemandeEntree,
+    ReglesZoneDonnees, ReglesZoneEntree, ServicesAfiDonnees, ServicesAfiEntree, SortieOutil,
 )
 from app.processing.formulaire import noter_besoin
+from app.processing.questions import poser_questions
 from app.processing.regles import regles_zone
 from app.processing.services import demarche, guider_service, services_afi
 
@@ -99,6 +100,12 @@ OUTILS: dict[str, Outil] = {o.nom: o for o in [
           "(pièces, TRE, fonds propres), études et données industrielles par gouvernorat ou secteur. Donner la "
           "question EN FRANÇAIS. Pour les règles d'UNE zone : regles_zone d'abord ; pour un service AFI : demarche.",
           ConnaissancesAfiEntree, ConnaissancesAfiDonnees, connaissances_afi),
+    Outil("poser_questions",
+          "Pose en une seule carte les questions nécessaires (2 à 10) quand il faut plusieurs informations avant de "
+          "répondre : boutons (choix, choix_multiple) ou champ libre (texte, nombre avec unité). La carte s'affiche "
+          "automatiquement sous ta réponse : ne recopie pas les questions. Jamais de question sur le nom, la CIN, "
+          "le passeport, le téléphone, l'adresse ou l'e-mail (refusée).",
+          PoserQuestionsEntree, PoserQuestionsDonnees, poser_questions),
 ]}
 
 

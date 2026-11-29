@@ -92,6 +92,8 @@ class CodeAvertissement(str, Enum):
     confirmation_requise = "confirmation_requise"  # rien n'est déposé sans l'investisseur (BF11)
     valeur_non_preremplie = "valeur_non_preremplie"  # lots aux valeurs différentes : le client choisit (detail = champ)
     formulaire_indisponible = "formulaire_indisponible"  # le parcours n'a pas de formulaire (ex. enchères)
+    # Question de carte retirée : elle demandait une donnée d'identité (detail = code de la question)
+    question_refusee = "question_refusee"
 
 
 class Avertissement(_Strict):
@@ -704,6 +706,43 @@ class PreparerDemandeDonnees(_Strict):
 # ---------------------------------------------------------------------
 # BF24 : question hors des services, notée pour l'analyse des besoins
 # ---------------------------------------------------------------------
+
+class QuestionCarte(_Strict):
+    """Une question de la carte : boutons (choix), cases (choix_multiple) ou champ libre (texte, nombre)."""
+    code: str = Field(pattern=r"^[a-z][a-z0-9_]{1,29}$",
+                      description="Code court en français, sans accent (ex. secteur, activite, budget_dt, surface_m2).")
+    libelle: str = Field(min_length=3, max_length=150, description="La question, dans la langue de l'utilisateur.")
+    type: Literal["choix", "choix_multiple", "texte", "nombre"]
+    choix: list[str] = Field(default_factory=list, max_length=8,
+                             description="2 à 8 réponses courtes pour choix et choix_multiple ; vide sinon.")
+    unite: str | None = Field(default=None, max_length=15, description="Unité d'un nombre (m², DT, emplois…).")
+
+    @model_validator(mode="after")
+    def _coherence(self):
+        if any(not c.strip() or len(c) > 60 for c in self.choix):
+            raise ValueError("chaque choix : 1 à 60 caractères")
+        if self.type in ("choix", "choix_multiple") and len(self.choix) < 2:
+            raise ValueError("une question à choix demande au moins 2 choix")
+        if self.type in ("texte", "nombre") and self.choix:
+            raise ValueError("pas de choix pour une question texte ou nombre")
+        return self
+
+
+class PoserQuestionsEntree(_Strict):
+    questions: list[QuestionCarte] = Field(min_length=1, max_length=10)
+
+    @model_validator(mode="after")
+    def _codes_uniques(self):
+        codes = [q.code for q in self.questions]
+        if len(set(codes)) != len(codes):
+            raise ValueError("chaque question a un code différent")
+        return self
+
+
+class PoserQuestionsDonnees(_Strict):
+    questions: list[QuestionCarte]              # questions retenues, affichées en carte sous la réponse
+    affichees: int
+
 
 class NoterBesoinEntree(_Strict):
     question: str = Field(min_length=1, max_length=500,

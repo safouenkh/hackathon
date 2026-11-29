@@ -46,6 +46,18 @@ _NOM_LATIN = re.compile(
 _NOM_ARABE = re.compile(r"(اسمي|إسمي|أنا اسمي)\s+([؀-ۿ]+(?:\s+(?:بن|ابن|بنت)\s+[؀-ۿ]+|\s+[؀-ۿ]+)?)")
 
 
+# Question qui DEMANDE une donnée d'identité (carte de questions de l'agent) : refusée, elle se saisit sur la page.
+_DEMANDE_IDENTITE = re.compile(
+    rf"(?i)\b(?:{_INTITULES}|nom|pr[ée]nom|name|t[ée]l[ée]phone|t[ée]l|phone|mobile|portable|gsm|e-?mail|courriel|"
+    r"adresse|address|signature|raison\s+sociale|matricule\s+fiscal|esm|ra9m|noumrou)\b"
+    r"|اسم|لقب|هاتف|جوال|بريد|عنوان|إمضاء|امضاء")
+
+
+def demande_identite(texte: str) -> bool:
+    """Vrai si une question demande le nom, la CIN, le passeport, le téléphone, l'adresse, l'e-mail ou la signature."""
+    return bool(_DEMANDE_IDENTITE.search(texte or ""))
+
+
 @dataclass(frozen=True)
 class Masque:
     texte: str
