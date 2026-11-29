@@ -9,6 +9,7 @@ Un champ inconnu vaut `null` et s'accompagne d'un avertissement.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from enum import Enum
 from typing import Any, Generic, Literal, TypeVar
@@ -94,6 +95,11 @@ class CodeAvertissement(str, Enum):
     formulaire_indisponible = "formulaire_indisponible"  # le parcours n'a pas de formulaire (ex. enchères)
     # Question de carte retirée : elle demandait une donnée d'identité (detail = code de la question)
     question_refusee = "question_refusee"
+    # Valeur de champ donnée dans le chat, refusée par les contrôles du formulaire (detail = code du champ)
+    valeur_refusee = "valeur_refusee"
+    # Formulaire sans aucune réponse du chat : poser d'abord les questions (poser_questions), puis donner le lien
+    # (detail = parcours)
+    questions_a_poser = "questions_a_poser"
 
 
 class Avertissement(_Strict):
@@ -662,6 +668,17 @@ class PreparerDemandeEntree(_Strict):
     parcours: str | None = Field(default=None, max_length=100, description="Code du parcours choisi, si plusieurs.")
     lot_ids: list[int] = Field(default_factory=list, max_length=10)
     projet: Projet = Field(default_factory=Projet)
+    champs: dict[str, str] = Field(
+        default_factory=dict, max_length=40,
+        description="Réponses de l'investisseur aux champs projet du formulaire : {code de champs_projet_a_completer: "
+                    "valeur} (pour un choix : la valeur ou son libellé). Jamais de nom, CIN, téléphone ni adresse.")
+
+    @model_validator(mode="after")
+    def _champs_bornes(self):
+        for k, v in self.champs.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,59}", k) or len(v) > 2000:
+                raise ValueError(f"champ invalide : {k[:60]}")
+        return self
 
 
 class LienAction(_Strict):
@@ -672,6 +689,8 @@ class LienAction(_Strict):
 class ChampACompleter(_Strict):
     code: str
     libelle: str                                # libellé officiel dans la langue du formulaire
+    type: str                                   # texte, texte_long, nombre, montant, date, choix_unique…
+    choix: list[str] = Field(default_factory=list)  # libellés des choix permis (langue du formulaire)
 
 
 class FormulairePrerempli(_Strict):
@@ -704,7 +723,7 @@ class PreparerDemandeDonnees(_Strict):
 
 
 # ---------------------------------------------------------------------
-# BF24 : question hors des services, notée pour l'analyse des besoins
+# Carte de questions (poser_questions, demande du 29/11)
 # ---------------------------------------------------------------------
 
 class QuestionCarte(_Strict):
@@ -743,6 +762,10 @@ class PoserQuestionsDonnees(_Strict):
     questions: list[QuestionCarte]              # questions retenues, affichées en carte sous la réponse
     affichees: int
 
+
+# ---------------------------------------------------------------------
+# BF24 : question hors des services, notée pour l'analyse des besoins
+# ---------------------------------------------------------------------
 
 class NoterBesoinEntree(_Strict):
     question: str = Field(min_length=1, max_length=500,

@@ -35,7 +35,8 @@ def preparer_demande(entree: PreparerDemandeEntree, conn: Connection | None = No
         services = services_par_code(c, onto)
         trouves = {l.lot_id: construire_lot(l) for l in lignes}
         lots = [trouves[i] for i in ids if i in trouves]
-        preremplis, a = formulaires_preremplis(c, [p.code for p in dem.donnees.parcours], lots, projet)
+        preremplis, a = formulaires_preremplis(c, [p.code for p in dem.donnees.parcours], lots, projet,
+                                               entree.champs)
         avert += a
 
     statut_requis = onto.service(entree.service).exige_statut_lot

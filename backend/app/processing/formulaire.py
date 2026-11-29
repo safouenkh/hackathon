@@ -168,9 +168,41 @@ def _depuis(cle: str, lots: list[Lot], projet: Projet) -> tuple[str | None, bool
     return (str(valeurs[0]), False) if len(distinctes) == 1 else (None, True)
 
 
-def preremplir(champs: list[_Champ], imposees: dict, lots: list[Lot], projet: Projet
-               ) -> tuple[dict[str, tuple[str, str]], list[Avertissement]]:
-    """code -> (valeur, origine) pour les champs « projet » ; les valeurs imposées par le parcours gagnent."""
+def _valeur_de_choix(ch: _Champ, brute: str) -> str:
+    """Un choix donné dans le chat par sa valeur ou par son libellé (toute langue) -> valeur officielle."""
+    def une(x: str) -> str:
+        x = x.strip()
+        for c in ch.choix or []:
+            if x == c["valeur"] or any(x.casefold() == (l or "").casefold() for l in c["libelles"].values()):
+                return c["valeur"]
+        return x                                    # inconnu : refusé ensuite par _valeur_valide
+    parties = brute.split(",") if ch.type == "choix_multiple" else [brute]
+    return ",".join(une(p) for p in parties)
+
+
+def champs_du_chat(champs: list[_Champ], saisis: dict[str, str]) -> tuple[dict[str, str], list[Avertissement]]:
+    """Réponses données dans le chat : seulement des champs « projet » du formulaire, contrôlés comme à l'envoi
+    (type, choix permis, longueur). Une valeur refusée est écartée avec `valeur_refusee` (jamais devinée)."""
+    par_code = {ch.code: ch for ch in champs}
+    gardes, avert = {}, []
+    for code, brute in saisis.items():
+        ch = par_code.get(code)
+        try:
+            if ch is None or ch.categorie != "projet":
+                raise DemandeRefusee("champ_refuse", code)       # inconnu, contact, CIN, réservé AFI…
+            v = _valeur_valide(ch, _valeur_de_choix(ch, brute) if ch.choix is not None else brute)
+        except DemandeRefusee:
+            avert.append(Avertissement(code=C.valeur_refusee, detail=code))
+            continue
+        if v:
+            gardes[code] = v
+    return gardes, avert
+
+
+def preremplir(champs: list[_Champ], imposees: dict, lots: list[Lot], projet: Projet,
+               saisis: dict[str, str] | None = None) -> tuple[dict[str, tuple[str, str]], list[Avertissement]]:
+    """code -> (valeur, origine) pour les champs « projet » ; les valeurs imposées par le parcours gagnent, puis les
+    réponses données dans le chat (`saisis`, déjà contrôlées), puis les données du projet et des lots."""
     valeurs: dict[str, tuple[str, str]] = {}
     avert: list[Avertissement] = []
     for ch in champs:
@@ -178,6 +210,9 @@ def preremplir(champs: list[_Champ], imposees: dict, lots: list[Lot], projet: Pr
             continue
         if ch.code in imposees:
             valeurs[ch.code] = (str(imposees[ch.code]), "parcours")
+            continue
+        if saisis and ch.code in saisis:
+            valeurs[ch.code] = (saisis[ch.code], "conversation")
             continue
         ambigu = False
         for cle in ch.prerempli_depuis:
@@ -206,14 +241,20 @@ def _lots(c: Connection, lot_ids: list[int], service: str) -> tuple[list[Lot], l
     return lots, avert
 
 
-def url_page(parcours: str, langue: str, lot_ids: list[int], projet: Projet) -> str:
+PREFIXE_CHAMP = "c."      # paramètre du lien portant une réponse du chat : c.<code du champ>=valeur
+
+
+def url_page(parcours: str, langue: str, lot_ids: list[int], projet: Projet,
+             saisis: dict[str, str] | None = None) -> str:
     """Lien vers la page du formulaire : seulement des données du projet, jamais de contact."""
     params = [("langue", langue)] + [("lots", str(i)) for i in lot_ids]
     params += [(k, str(v)) for k, v in projet.model_dump().items() if v is not None]
+    params += [(PREFIXE_CHAMP + k, v) for k, v in (saisis or {}).items()]
     return f"{get_settings().frontend_base_url.rstrip('/')}/formulaire/{parcours}?{urlencode(params)}"
 
 
-def formulaires_preremplis(c: Connection, parcours_codes: list[str], lots: list[Lot], projet: Projet
+def formulaires_preremplis(c: Connection, parcours_codes: list[str], lots: list[Lot], projet: Projet,
+                           saisis: dict[str, str] | None = None
                            ) -> tuple[list[FormulairePrerempli], list[Avertissement]]:
     """Pour preparer_demande : une page préremplie par parcours et par langue officielle."""
     sortie, avert = [], []
@@ -224,16 +265,22 @@ def formulaires_preremplis(c: Connection, parcours_codes: list[str], lots: list[
             avert.append(Avertissement(code=C.formulaire_indisponible, detail=code))
             log.debug("pas de formulaire pour %s : %s", code, exc.code)
             continue
-        valeurs, a = preremplir(s.champs, s.formulaire["valeurs_imposees"] or {}, lots, projet)
+        gardes, a = champs_du_chat(s.champs, saisis or {})
+        avert += [x for x in a if x not in avert]
+        valeurs, a = preremplir(s.champs, s.formulaire["valeurs_imposees"] or {}, lots, projet, gardes)
         avert += a
+        if not saisis and any(ch.categorie == "projet" and ch.code not in valeurs for ch in s.champs):
+            avert.append(Avertissement(code=C.questions_a_poser, detail=code))
         for langue in sorted(s.variantes):
             projet_langue = [ch for ch in s.champs if ch.categorie == "projet" and ch.libelle_officiel(langue)]
             sortie.append(FormulairePrerempli(
                 parcours=code, formulaire=s.formulaire["code"], langue=langue,
-                url_page=url_page(code, langue, [l.lot_id for l in lots], projet),
+                url_page=url_page(code, langue, [l.lot_id for l in lots], projet, gardes),
                 valeurs={ch.code: valeurs[ch.code][0] for ch in projet_langue if ch.code in valeurs},
-                champs_projet_a_completer=[ChampACompleter(code=ch.code, libelle=ch.libelle_officiel(langue))
-                                           for ch in projet_langue if ch.code not in valeurs]))
+                champs_projet_a_completer=[ChampACompleter(
+                    code=ch.code, libelle=ch.libelle_officiel(langue), type=ch.type,
+                    choix=[x["libelles"].get(langue) or x["valeur"] for x in ch.choix or []])
+                    for ch in projet_langue if ch.code not in valeurs]))
     return sortie, avert
 
 
@@ -242,7 +289,8 @@ def formulaires_preremplis(c: Connection, parcours_codes: list[str], lots: list[
 # ---------------------------------------------------------------------
 
 def page_formulaire(parcours: str, langue: str | None, langue_aide: str | None, lot_ids: list[int],
-                    projet: Projet, conn: Connection | None = None) -> FormulairePage:
+                    projet: Projet, conn: Connection | None = None,
+                    champs: dict[str, str] | None = None) -> FormulairePage:
     with _connexion(conn) as c:
         s = _structure(c, parcours)
         langues = sorted(s.variantes)
@@ -254,8 +302,9 @@ def page_formulaire(parcours: str, langue: str | None, langue_aide: str | None, 
         avert += a
         mentions = repo_assistant.mentions_formulaire(c, s.formulaire["formulaire_id"], langue)
     aide = langue_aide if langue_aide and langue_aide != langue else None
-    valeurs, a = preremplir(s.champs, s.formulaire["valeurs_imposees"] or {}, lots, projet)
-    avert = [Avertissement(code=C.confirmation_requise)] + avert + a
+    gardes, refusees = champs_du_chat(s.champs, champs or {})      # réponses du chat portées par le lien
+    valeurs, a = preremplir(s.champs, s.formulaire["valeurs_imposees"] or {}, lots, projet, gardes)
+    avert = [Avertissement(code=C.confirmation_requise)] + avert + refusees + a
     if s.formulaire["a_verifier"]:
         avert.append(Avertissement(code=C.point_a_verifier, detail=s.formulaire["note_verification"]))
 

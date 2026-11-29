@@ -7,15 +7,18 @@
 Pas de `from __future__ import annotations` : FastAPI lit les types réels des paramètres.
 """
 import logging
+import re
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from app.db import EcritureIndisponible
-from app.processing.formulaire import DemandeRefusee, FormulaireIntrouvable, envoyer_demande, page_formulaire
+from app.processing.formulaire import (
+    PREFIXE_CHAMP, DemandeRefusee, FormulaireIntrouvable, envoyer_demande, page_formulaire,
+)
 from app.processing.schemas import EnvoiDemande, Projet
 
 log = logging.getLogger(__name__)
@@ -25,8 +28,24 @@ _CODE = r"^[a-z][a-z0-9_-]*$"
 _LANGUE = r"^[a-z]{2,3}(-[A-Za-z]{2,4})?$"
 
 
+_CHAMP = re.compile(r"^[a-z][a-z0-9_]{0,59}$")
+_CHAMPS_MAX = 40
+
+
+def _champs_du_lien(request: Request) -> dict[str, str]:
+    """Réponses du chat portées par le lien (c.<code>=valeur) ; contrôlées ensuite par le formulaire lui-même."""
+    champs = {}
+    for k, v in request.query_params.multi_items():
+        if k.startswith(PREFIXE_CHAMP) and _CHAMP.match(k[len(PREFIXE_CHAMP):]) and len(v) <= 2000:
+            champs[k[len(PREFIXE_CHAMP):]] = v
+            if len(champs) >= _CHAMPS_MAX:
+                break
+    return champs
+
+
 @router.get("/formulaires/{parcours}", response_model=None)
 def lire_formulaire(
+    request: Request,
     parcours: Annotated[str, Path(max_length=100, pattern=_CODE)],
     langue: Annotated[str | None, Query(max_length=10, pattern=_LANGUE)] = None,
     aide: Annotated[str | None, Query(max_length=10, pattern=_LANGUE)] = None,
@@ -40,7 +59,7 @@ def lire_formulaire(
     projet = Projet(activite=activite, nombre_emplois=nombre_emplois, investissement_dt=investissement_dt,
                     surface_souhaitee_m2=surface_souhaitee_m2, gouvernorat=gouvernorat)
     try:
-        page = page_formulaire(parcours, langue, aide, lots, projet)
+        page = page_formulaire(parcours, langue, aide, lots, projet, champs=_champs_du_lien(request))
     except FormulaireIntrouvable as exc:
         raise HTTPException(status_code=404, detail={"code": exc.code})
     except SQLAlchemyError:

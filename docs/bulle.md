@@ -47,6 +47,24 @@ La carte est donc enregistrée avec le texte et réapparaît dans une conversati
   (4, dont « investisseur étranger ? » oui/non) ; réponses à la carte en français → `chercher_lots` appelé avec
   gouvernorat, surface et budget (0 lot : vérifié en appelant l'outil). Rendu et envoi vérifiés dans Chrome (fr, ar).
 
+## Remplir un formulaire depuis le chat (29/11)
+
+« aaweni bech na3mer demande d'acquisition » : Dalila choisit le service, demande le parcours (boutons), appelle
+`preparer_demande`, pose les questions du formulaire en carte, puis rappelle `preparer_demande` avec
+`champs={code: valeur}` et donne le lien de la page préremplie.
+
+- `preparer_demande` accepte `champs` : seulement les champs « projet » du formulaire, contrôlés comme à l'envoi
+  (type, choix permis, longueur) ; un choix peut être donné par son libellé (toute langue), converti en valeur
+  officielle ; une valeur refusée est écartée (`valeur_refusee`), jamais devinée. Contact, CIN, passeport, signature :
+  toujours refusés (catégorie du champ).
+- Tant qu'aucune réponse n'est donnée, l'outil émet `questions_a_poser` (le modèle sautait la carte sans lui).
+- `champs_projet_a_completer` donne le type et les libellés des choix de chaque champ (pour faire la carte).
+- Le lien porte les réponses en `c.<code>=valeur` ; la page (`GET /api/formulaires/{parcours}`) les relit (40 au
+  plus) et les contrôle de nouveau ; elles s'affichent « prérempli » (origine `conversation`).
+- Essai réel du 29/11 (arabizi) : boutons de zone → carte de 5 questions → lien avec 5 champs préremplis, vérifiés
+  en relisant la page. Limites vues : le modèle a aussi donné le lien dans le tour de la carte ; une fois sur deux
+  il a répondu en lettres arabes à un message en arabizi.
+
 ## API (`/api/dalila`, `backend/app/api/dalila.py`)
 
 | Route | Rôle |
