@@ -345,7 +345,12 @@ def creer_app(origines: list[str]) -> FastAPI:
             return rid
         rid = ecrire(enregistrer)
         _relancer_apprentissage()
-        return {"reponse": tour.reponse, "message_id": rid, "sources": tour.sources, "a_confirmer": tour.a_confirmer,
+        from app.conversation.carte import action_carte
+        try:
+            carte = action_carte(tour.appels)
+        except SQLAlchemyError:          # la carte est un plus : jamais une panne de la réponse
+            carte = None
+        return {"reponse": tour.reponse, "message_id": rid, "carte": carte, "sources": tour.sources, "a_confirmer": tour.a_confirmer,
                 "donnees_masquees": list(tour.donnees_masquees), "duree_s": round(tour.duree_ms / 1000, 1),
                 "conversation": {"id": cid, "titre": conv["titre"] or " ".join(tour.question_masquee.split())[:120]}}
 

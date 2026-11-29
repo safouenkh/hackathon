@@ -178,6 +178,30 @@ conversations.
   zone, surface, budget, service…, rien de déduit), **Promoteurs** (désactiver ferme ses sessions ; jamais supprimé
   d'ici), **Visiteurs** (identifiant anonyme, date d'effacement prévue). L'admin ne lit jamais l'empreinte du mot de passe.
 
+## Carte interactive pilotée par Dalila (29/11)
+
+Quand le promoteur demande des lots précis, la **carte du site** (copie locale de la carte publique de l'AFI,
+`AFI-site/gis`, port 8001) s'ouvre à côté de la conversation et se place d'elle-même sur la zone et les lots.
+
+- **Ce qui décide** : `backend/app/conversation/carte.py` lit les outils **réellement appelés** pendant le tour
+  (`details_lot`, `comparer_lots`, `chercher_lots`, `details_zone`), jamais le texte du modèle, et renvoie
+  `carte: {zone_id, lot_ids, focus}` dans la réponse de `POST /conversations/{id}/messages` (sinon `null`). Aucun
+  appel au modèle en plus. Une zone masquée sur la carte publique (`zones.zone_show = 0`) ne produit pas d'action.
+- **Bulle** (`dalila-bulle.js`) : panneau « Carte des lots AFI » à côté de la conversation (au-dessus sur petit
+  écran), cadre vers `<meta name="carte-afi">`, ordre envoyé par `postMessage` à cette seule origine ; bouton « Voir
+  sur la carte » sous la réponse pour y revenir ; fermer la bulle ferme la carte.
+- **Carte** (`gis/public/dalila-pont.js`) : n'accepte que les origines de `<meta name="dalila-parents">` (le serveur
+  met les mêmes dans `frame-ancestors`, jamais `*`) et un seul ordre, « montrer » ; elle refait ce que fait un
+  visiteur (bouton de la zone de `map-app.js`), surligne les lots, centre et ouvre le lot. Elle répond son état :
+  prête, fait, zone absente de la carte, lot non dessiné (la bulle l'affiche).
+- **Sécurité** : site, `frame-src` limité à la carte ; carte, `frame-ancestors` limité au site et plus
+  d'`X-Frame-Options: DENY` (le CSP le remplace) ; cadre `sandbox` (scripts, même origine, fenêtres).
+
+Essai du 29/11 (Chrome sans interface) : la page du site charge la carte dans un cadre et envoie « zone 932119,
+lot 7079 » ; la carte répond `pret` puis `ok` (lot 7079), affiche « Ras El Morj Monastir [932119] » et surligne le
+lot 37 ; aucune erreur de console ni de CSP. La fenêtre « DISCLAMER » de la carte officielle s'affiche une fois au
+chargement (gardée telle quelle).
+
 ## Essais du 28/11
 
 - Navigateur réel (Chrome), site + API : question en français → réponse de Gemini en 13,2 s avec lot, zone et sources ;

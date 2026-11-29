@@ -386,3 +386,17 @@ def test_conversation_longue_affiche_et_reprend_les_derniers_messages(bulle):
                   "FROM generate_series(1, 210) i", (cid,))
     textes = [m["texte"] for m in c.get(f"/conversations/{cid}").json()["messages"]]
     assert len(textes) == 200 and textes[-1] == "message 210" and "premier" not in textes
+
+
+# ---------- carte interactive pilotée par Dalila (29/11) ----------
+
+def test_reponse_porte_l_action_de_carte_deduite_des_outils(bulle):
+    from conftest import LOT_RAS_EL_MORJ_37
+    c = _client(bulle)
+    cid = _conversation(c)
+    r = _envoyer(c, cid, "Montrez-moi le lot 37 de Ras El Morj", [
+        {"outil": "details_lot", "arguments": {"numero": "37", "zone_nom": "Ras El Morj"},
+         "resultat": {"donnees": {"lot": {"lot_id": LOT_RAS_EL_MORJ_37, "zone_id": 932119, "numero": "37"}}}}])
+    assert r.json()["carte"] == {"zone_id": 932119, "lot_ids": [LOT_RAS_EL_MORJ_37], "focus": LOT_RAS_EL_MORJ_37}
+    r = _envoyer(c, cid, "Quelles sont les démarches ?", [_outil("demarche", service="acquisition")])
+    assert r.json()["carte"] is None                     # pas de lot ni de zone dans ce tour : la carte ne bouge pas
