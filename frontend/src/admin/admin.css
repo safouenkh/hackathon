@@ -617,3 +617,43 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--r-s); background: var(
 .echange.utilisateur { background: var(--info-fond); }
 .echange p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .echange-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ---------- Conversation présentée comme une discussion (demande du 29/11) ---------- */
+.interrupteur-libelle { display: inline-flex; align-items: center; gap: 10px; font-size: .9rem; color: var(--texte-2); cursor: pointer; }
+.conversation-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 20px; align-items: start; }
+.conversation-fiches { display: grid; gap: 16px; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; }
+.conversation-fiches .groupe { margin: 0; }
+@media (max-width: 1080px) {
+  .conversation-page { grid-template-columns: minmax(0, 1fr); }
+  .conversation-fiches { position: static; max-height: none; }
+}
+.fil { padding: 24px clamp(14px, 3vw, 32px); background: var(--surface-2); }
+.fil-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 18px; }
+.fil-message { display: flex; gap: 10px; align-items: flex-end; max-width: min(760px, 86%); }
+.fil-message.investisseur { align-self: flex-end; flex-direction: row-reverse; }
+.fil-avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-3); box-shadow: var(--ombre-1); }
+.fil-corps { min-width: 0; display: flex; flex-direction: column; }
+.investisseur .fil-corps { align-items: flex-end; }
+.fil-bulle { padding: 12px 16px; border-radius: 18px; line-height: 1.55; overflow-wrap: anywhere; box-shadow: var(--ombre-1); }
+.dalila .fil-bulle { background: var(--surface); color: var(--texte); border: 1px solid var(--trait); border-bottom-left-radius: 6px; }
+.investisseur .fil-bulle { background: #0F2740; color: #fff; border-bottom-right-radius: 6px; }
+:root[data-theme="sombre"] .investisseur .fil-bulle { background: var(--afi-marine); }
+.fil-bulle p { margin: 0; white-space: pre-wrap; }
+.fil-bulle a { color: inherit; text-decoration: underline; }
+.dalila .fil-bulle a { color: var(--primaire-texte); }
+.fil-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 5px; font-size: .78rem; color: var(--texte-3); padding: 0 4px; }
+.investisseur .fil-meta { justify-content: flex-end; }
+.fil-sources { margin: 4px 4px 0; font-size: .78rem; color: var(--texte-3); }
+.balise-objet { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: var(--r-pilule); background: var(--primaire-teinte); color: var(--primaire-texte); font-weight: 600; font-size: .9em; white-space: nowrap; }
+.fil-choix { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fil-pastille { padding: 3px 12px; border-radius: var(--r-pilule); border: 1px solid var(--trait-fort); background: var(--surface-2); color: var(--texte); font-size: .85rem; }
+.fil-carte { margin-top: 12px; padding: 12px 14px; border-radius: var(--r-s); background: var(--surface-2); border: 1px solid var(--trait); }
+.fil-carte-titre { display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 700; color: var(--texte-2); text-transform: uppercase; letter-spacing: .03em; }
+.fil-carte ol { margin: 8px 0 0; padding-inline-start: 1.2rem; display: grid; gap: 10px; }
+.fil-carte .fil-choix { margin-top: 6px; }
+.fil-champ { margin-top: 6px; padding: 5px 10px; border-radius: var(--r-xs); border: 1px dashed var(--trait-fort); color: var(--texte-3); font-size: .82rem; max-width: 260px; }
+.fil-reponses { margin: 0; display: grid; gap: 6px; }
+.fil-reponses div { display: grid; gap: 1px; }
+.fil-reponses dt { font-size: .78rem; opacity: .75; }
+.fil-reponses dd { margin: 0; font-weight: 600; }
+@media (max-width: 640px) { .fil-message { max-width: 100%; } }

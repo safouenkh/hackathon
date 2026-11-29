@@ -135,3 +135,48 @@ def test_reponse_a_la_carte_garde_la_langue_de_la_conversation():
     banc.poser("n7eb nbda projet")
     banc.poser("• secteur : Industrie")
     assert langues == ["n7eb nbda projet"]          # la réponse à la carte ne change pas la langue
+
+
+ALLEMAND = ("Welcome. As an assistant for the Agence Foncière Industrielle (AFI), I am here to help you with your "
+            "investment project in Tunisia.\n\nTo provide you with the most relevant information regarding industrial "
+            "zones, available lots, or investment incentives, could you please tell me a bit more about your project? "
+            "Specifically, what is your planned activity, the estimated budget, the desired surface area, and the "
+            "governorate where you are considering investing?")
+
+
+def test_plusieurs_informations_demandees_en_texte():
+    """Cas réel du 29/11 (« I am a german investor ») : 4 informations demandées sans carte."""
+    from app.processing.questions import demande_plusieurs_infos
+    assert demande_plusieurs_infos(ALLEMAND)
+    assert demande_plusieurs_infos("Quelle est votre activité, la surface, le budget et la région ?")
+    assert demande_plusieurs_infos("شنوة النشاط؟ وقداش المساحة؟")
+    assert not demande_plusieurs_infos("Bonjour ! Comment puis-je vous aider ?")
+    assert not demande_plusieurs_infos("Voici 3 lots à Sfax. Voulez-vous les comparer ?")
+    assert not demande_plusieurs_infos("Dans quelle ville : Sfax ou Sousse ?")
+    assert not demande_plusieurs_infos("Commençons.\n\n[[QUESTION:a|texte|Activité ?||]]\n[[QUESTION:b|texte|Surface ?||]]")
+
+
+def test_banc_demande_une_carte_au_lieu_de_questions_en_texte():
+    genai_types = pytest.importorskip("google.genai.types")
+    from app.banc.gemini import Banc
+
+    def rep(*parts):
+        return genai_types.GenerateContentResponse(
+            candidates=[genai_types.Candidate(content=genai_types.Content(role="model", parts=list(parts)))])
+
+    class Modeles:
+        def __init__(self, reponses):
+            self.vus, self.r = [], reponses
+
+        def generate_content(self, model, contents, config):
+            self.vus.append(contents[-1])
+            return self.r.pop(0)
+
+    m = Modeles([rep(genai_types.Part.from_text(text=ALLEMAND)),
+                 rep(genai_types.Part.from_function_call(name="poser_questions", args={"questions": [
+                     {"code": "activite", "libelle": "Planned activity?", "type": "texte"},
+                     {"code": "surface", "libelle": "Surface?", "type": "nombre", "unite": "m²"}]})),
+                 rep(genai_types.Part.from_text(text="Welcome, a few questions first."))])
+    r = Banc(type("C", (), {"models": m})(), "faux", journal=lambda _l: None).poser("I am a german investor")
+    assert r.startswith("Welcome, a few questions first.\n\n[[QUESTION:activite|texte|Planned activity?|")
+    assert "Pose-les par une carte" in m.vus[1].parts[0].text

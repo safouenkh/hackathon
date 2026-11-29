@@ -40,9 +40,19 @@ régime, fiches AFI) ; les fichiers des pages retirées restent dans `frontend/s
 - Liste admin : colonne « Promoteur » (e-mail du compte ou « Sans compte ») et badge **Nouveau** tant que la demande
   n'a pas été ouverte ; la première ouverture note la date et l'auteur (`consultee_le`, `consultee_par`).
 
+## Page d'une conversation (demande du 29/11)
+
+Un clic dans la liste ouvre une page entière (`/admin/conversations?id=<uuid>`, adresse partageable, bouton
+« ← Conversations ») présentée comme une discussion : Dalila à gauche (bulles claires, mascotte), l'investisseur à
+droite (bulles foncées), heure sous chaque bulle. Les balises de la bulle sont rendues comme sur le site, sans HTML
+inséré : carte de questions (questions et choix, en lecture seule), réponses de carte (« question : réponse »),
+CHOIX en pastilles, LOT et ZONE en étiquettes, PDF et liens http(s) ou internes cliquables. Données retirées et écart
+du contrôle des chiffres restent toujours visibles ; modèle, durée, outils et sources derrière l'interrupteur
+« Détails techniques ». À droite (sous le fil sur écran étroit) : fiche du besoin et fiche estimée par l'IA.
+
 ## Fiche du promoteur (migration 0018, demande du 29/11)
 
-Dans le panneau d'une conversation :
+Dans la page d'une conversation :
 - **Faits, sans modèle** : critères des outils appelés (dont les réponses de l'entretien guidé : profil, stade,
   besoin de terrain…) et **questions sans réponse notées par Dalila** (outil `noter_besoin`).
 - **Estimation de l'IA** (badge) : résumé, besoin, secteur, stade du projet, sentiment, prochaine action, questions

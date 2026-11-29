@@ -72,6 +72,21 @@ def lire_reponses_carte(message: str, codes: set[str] | None) -> dict[str, str]:
     return lues
 
 
+_PHRASE = re.compile(r"[^.!?؟\n]*[?؟]")
+_SEPARATEUR = re.compile(r",|،|;|\b(?:and|or|et|ou|und|oder|ve|veya|w|wala)\b|\sو\s", re.I)
+
+
+def demande_plusieurs_infos(texte: str) -> bool:
+    """Vrai si un texte demande plusieurs informations à l'investisseur (au moins 2 phrases interrogatives, ou une
+    question qui énumère au moins 3 éléments) : elles devraient être posées par une carte.
+    Cas réel du 29/11 : « could you please tell me … your planned activity, the estimated budget, the desired surface
+    area, and the governorate …? » écrit sans carte. Une question simple (« Comment puis-je vous aider ? ») passe."""
+    questions = [q for q in _PHRASE.findall(CARTE_RE.sub("", texte or "")) if len(q.strip()) > 3]
+    if len(questions) >= 2:
+        return True
+    return any(len(_SEPARATEUR.findall(q)) >= 3 for q in questions)
+
+
 def codes_de_carte(texte: str) -> list[str]:
     """Codes des questions d'une carte écrite dans un texte de Dalila (balises [[QUESTION:code|…]])."""
     return [b[len("[[QUESTION:"):].split("|", 1)[0] for b in CARTE_RE.findall(texte or "")]

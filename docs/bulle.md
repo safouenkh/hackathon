@@ -108,6 +108,10 @@ Retours de Safouen sur l'étude (29/11, essai jeune diplômé, pêche, idée) et
   impression A4 sans coupure de carte, liens écrits en clair sur papier.
 - **Appel d'outil écrit en texte** (modèle de repli sous quota : « [[entretien(langue="fr")]] ») : une correction est
   demandée au modèle, sinon le texte de l'appel est retiré.
+- **Questions écrites sans carte** (cas réel « I am a german investor » : 4 informations demandées dans une phrase,
+  aucun outil appelé) : consigne 6c élargie à l'investisseur qui se présente sans question précise (-> entretien) ;
+  filet de sécurité dans le code (`questions.demande_plusieurs_infos` : au moins 2 phrases interrogatives, ou une
+  question qui énumère au moins 3 éléments, sans carte dans le tour) -> une correction demandée au modèle.
 Limites : le texte des sources n'est pas réécrit (un tableau à cellules fusionnées sur le site de l'APIA reste
 décalé) ; la pertinence des extraits dépend de la recherche (ex. « prêts fonciers » proposé pour le financement).
 

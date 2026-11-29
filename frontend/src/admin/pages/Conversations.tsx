@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, messageErreur } from '../api'
 import { naviguer, useChemin } from '../routeur'
-import { Badge, Bouton, Chargement, dateHeure, Fenetre, Interrupteur, nombre, useRessource, useToast, Vide } from '../ui/composants'
+import { Badge, Bouton, Chargement, dateHeure, Interrupteur, nombre, useRessource, useToast, Vide } from '../ui/composants'
 import { Icone } from '../ui/Icone'
 
 /* ---------- types ---------- */
@@ -76,12 +76,17 @@ function Pagination({ total, page, parPage, surPage, unite }: { total: number; p
 
 export function PageConversations() {
   const { params } = useChemin()
+  const id = params.get('id')
+  return id ? <PageConversation id={id} /> : <ListeConversations />
+}
+
+function ListeConversations() {
+  const { params } = useChemin()
   const promoteur = params.get('promoteur'), visiteur = params.get('visiteur')
   const [qui, setQui] = useState<'tous' | 'promoteurs' | 'visiteurs'>('tous')
   const [q, setQ] = useState('')
   const [terme, setTerme] = useState('')
   const [page, setPage] = useState(1)
-  const [ouverte, setOuverte] = useState<string | null>(null)
   useEffect(() => { const t = setTimeout(() => setTerme(q), 250); return () => clearTimeout(t) }, [q])
   const req = new URLSearchParams({ page: String(page), par_page: '25', qui })
   if (terme.trim()) req.set('q', terme.trim())
@@ -126,8 +131,8 @@ export function PageConversations() {
               <thead><tr><th>Conversation</th><th>Qui</th><th>Langue</th><th className="num">Messages</th><th>Dernier message</th></tr></thead>
               <tbody>
                 {d?.conversations.map((x) => (
-                  <tr key={x.id} className="cliquable" tabIndex={0} onClick={() => setOuverte(x.id)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOuverte(x.id) } }}>
+                  <tr key={x.id} className="cliquable" tabIndex={0} onClick={() => naviguer('/conversations', { id: x.id })}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); naviguer('/conversations', { id: x.id }) } }}>
                     <td className="cellule-titre" dir="auto">{x.titre ?? 'Sans message'}</td>
                     <td>{x.promoteur_id ? <Badge ton="info" long>{x.promoteur_nom ?? x.promoteur_email}</Badge> : <Badge>Visiteur n° {x.visiteur_id}</Badge>}</td>
                     <td className="petit">{x.langue ? LANGUES[x.langue] ?? x.langue : '—'}</td>
@@ -143,7 +148,6 @@ export function PageConversations() {
       </div>
       {d && <p className="note info" style={{ marginTop: 16 }}><Icone nom="info" taille={18} />Conservation : conversations des visiteurs effacées
         {` ${d.conservation_visiteurs_jours} jours`} après leur dernier message ; celles des promoteurs gardées jusqu'à ce qu'ils les suppriment.</p>}
-      <PanneauConversation id={ouverte} surFermer={() => setOuverte(null)} />
     </>
   )
 }
@@ -217,44 +221,151 @@ function FicheEstimee({ id, f, surMaj }: { id: string; f: ConvDetail['fiche_ia']
   )
 }
 
-function PanneauConversation({ id, surFermer }: { id: string | null; surFermer: () => void }) {
-  const toast = useToast()
-  const [d, setD] = useState<ConvDetail | null>(null)
-  useEffect(() => {
-    if (id === null) return
-    let vivant = true
-    setD(null)
-    api.get<ConvDetail>(`/conversations/${id}`).then((x) => vivant && setD(x), (e) => { if (vivant) { toast(messageErreur(e), true); surFermer() } })
-    return () => { vivant = false }
-  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+/* ---------- Une conversation, présentée comme une discussion (demande du 29/11) ---------- */
+
+interface QuestionCarte { code: string; type: string; libelle: string; choix: string[]; unite: string }
+
+/** Balises de la bulle (mêmes formats que dalila-bulle.js) : [[QUESTION:code|type|libellé|choix;…|unité]],
+ *  [[LOT:id:nom]], [[ZONE:id:nom]], [[CHOIX:texte]], [[PDF:url:libellé]], liens et **gras**. Le texte n'est jamais
+ *  inséré comme du HTML : React l'échappe ; seuls les liens http(s) ou internes (/formulaire, /etude) sont cliquables. */
+const MOTIF = /\[\[(LOT|ZONE|CHOIX|PDF):([^\]]*)\]\]|\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+|\/(?:formulaire|etude)[^\s)]*)\)|(https?:\/\/[^\s<>"')\]]+|\/(?:formulaire|etude)[^\s<>"')\]]*)|\*\*([^*\n]{1,200})\*\*/g
+const lienSur = (u: string) => (/^https?:\/\//.test(u) || /^\/(formulaire|etude)/.test(u) ? u : null)
+const REPONSE_CARTE = /^\s*•\s*([a-z0-9 ]{2,30}?)\s*:\s*(.+)$/
+
+function lireQuestion(corps: string): QuestionCarte | null {
+  const p = corps.split('|')
+  if (p.length !== 5 || !p[2].trim()) return null
+  return { code: p[0], type: p[1], libelle: p[2], choix: p[3] ? p[3].split(';').filter(Boolean) : [], unite: p[4] }
+}
+
+function lireMessage(texte: string) {
+  const questions: QuestionCarte[] = []
+  const choix: string[] = []
+  const sansCarte = texte.replace(/\[\[QUESTION:([^\]\n]*)\]\]/g, (_, c: string) => { const q = lireQuestion(c); if (q) questions.push(q); return '' }).trim()
+  const noeuds: ReactNode[] = []
+  let dernier = 0, n = 0
+  for (const m of sansCarte.matchAll(MOTIF)) {
+    if (m.index! > dernier) noeuds.push(sansCarte.slice(dernier, m.index))
+    dernier = m.index! + m[0].length
+    const k = `b${n++}`
+    if (m[1] === 'CHOIX') choix.push(m[2])
+    else if (m[1] === 'PDF') {
+      const i = m[2].lastIndexOf(':'), url = i > 0 ? m[2].slice(0, i) : m[2], lib = i > 0 ? m[2].slice(i + 1) : 'PDF'
+      const sur = lienSur(url)
+      noeuds.push(sur ? <a key={k} href={sur} target="_blank" rel="noopener noreferrer">{lib}</a> : lib)
+    } else if (m[1]) {
+      const i = m[2].indexOf(':')
+      noeuds.push(<span key={k} className="balise-objet" title={`${m[1] === 'LOT' ? 'Lot' : 'Zone'} n° ${m[2].slice(0, i)}`}>
+        <Icone nom={m[1] === 'LOT' ? 'lots' : 'lieu'} taille={14} />{i >= 0 ? m[2].slice(i + 1) : m[2]}</span>)
+    } else if (m[3]) {
+      const sur = lienSur(m[4])
+      noeuds.push(sur ? <a key={k} href={sur} target="_blank" rel="noopener noreferrer">{m[3]}</a> : m[3])
+    } else if (m[5]) {
+      noeuds.push(<a key={k} href={m[5]} target="_blank" rel="noopener noreferrer">{m[5]}</a>)
+    } else if (m[6]) noeuds.push(<strong key={k}>{m[6]}</strong>)
+  }
+  if (dernier < sansCarte.length) noeuds.push(sansCarte.slice(dernier))
+  return { noeuds, choix, questions }
+}
+
+/** Message de l'investisseur fait seulement de lignes « • code : valeur » (réponses à une carte). */
+function reponsesCarte(texte: string): [string, string][] | null {
+  const lignes = texte.split('\n').filter((l) => l.trim())
+  const lues = lignes.map((l) => l.match(REPONSE_CARTE))
+  return lues.length > 0 && lues.every(Boolean) ? lues.map((m) => [m![1].replace(/ /g, '_'), m![2]]) : null
+}
+
+function Bulle({ m, libelles, details }: { m: Message; libelles: Record<string, string>; details: boolean }) {
+  const dalila = m.role === 'dalila'
+  const carte = dalila ? null : reponsesCarte(m.texte)
+  const { noeuds, choix, questions } = carte ? { noeuds: [], choix: [], questions: [] } : lireMessage(m.texte)
+  const heure = new Date(m.cree_le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
   return (
-    <Fenetre panneau ouvert={id !== null} surFermer={surFermer} titre={d?.titre ?? 'Conversation'}
-      sousTitre={d ? <>{d.promoteur_id ? `Promoteur : ${d.promoteur_nom ? `${d.promoteur_nom} · ` : ''}${d.promoteur_email}` : `Visiteur n° ${d.visiteur_id}`} · {dateHeure(d.cree_le)}</> : undefined}
-      pied={<Bouton variante="discret" onClick={surFermer}>Fermer</Bouton>}>
-      {!d ? <Chargement lignes={8} /> : (
-        <>
-          <Profil p={d.profil} />
-          <FicheEstimee id={d.id} f={d.fiche_ia} surMaj={(x) => setD({ ...d, fiche_ia: x })} />
-          <section className="groupe">
-            <h3 className="etiquette">Échanges</h3>
-            <ol className="echanges">
-              {d.messages.map((m) => (
-                <li key={m.id} className={`echange ${m.role}`}>
-                  <div className="echange-tete">
-                    <strong>{m.role === 'utilisateur' ? 'Investisseur' : 'Dalila'}</strong>
-                    <span className="petit">{dateHeure(m.cree_le)}{m.duree_ms ? ` · ${(m.duree_ms / 1000).toFixed(1)} s` : ''}{m.modele ? ` · ${m.modele}` : ''}</span>
-                    {m.donnees_masquees.length > 0 && <Badge ton="attention" icone="alerte">Données retirées : {m.donnees_masquees.join(', ')}</Badge>}
-                    {m.controle_ok === false && <Badge ton="erreur" icone="alerte">Contrôle des chiffres : écart</Badge>}
-                  </div>
-                  <p dir="auto">{m.texte}</p>
-                  {m.sources.length > 0 && <p className="petit">Sources : {m.sources.map((s) => s.titre).filter(Boolean).join(' · ')}</p>}
-                </li>
-              ))}
-            </ol>
+    <li className={`fil-message ${dalila ? 'dalila' : 'investisseur'}`}>
+      {dalila && <img className="fil-avatar" src="/afi/dalila-avatar.png" alt="" width={34} height={34}
+        onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />}
+      <div className="fil-corps">
+        <div className="fil-bulle">
+          {carte ? (
+            <dl className="fil-reponses">
+              {carte.map(([code, v]) => <div key={code}><dt>{libelles[code] ?? CRITERES[code] ?? code.replace(/_/g, ' ')}</dt><dd dir="auto">{v}</dd></div>)}
+            </dl>
+          ) : noeuds.length > 0 && <p dir="auto">{noeuds}</p>}
+          {choix.length > 0 && <div className="fil-choix">{choix.map((c) => <span key={c} className="fil-pastille" dir="auto">{c}</span>)}</div>}
+          {questions.length > 0 && (
+            <div className="fil-carte" aria-label="Carte de questions envoyée">
+              <div className="fil-carte-titre"><Icone nom="question" taille={16} />Carte de questions ({questions.length})</div>
+              <ol>
+                {questions.map((q) => (
+                  <li key={q.code}>
+                    <span dir="auto">{q.libelle}</span>
+                    {q.choix.length > 0
+                      ? <div className="fil-choix">{q.choix.map((c) => <span key={c} className="fil-pastille" dir="auto">{c}</span>)}</div>
+                      : <div className="fil-champ">{q.type === 'nombre' ? `Nombre${q.unite ? ` (${q.unite})` : ''}` : 'Réponse libre'}</div>}
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+        </div>
+        <div className="fil-meta">
+          <span title={dateHeure(m.cree_le)}>{heure}</span>
+          {m.donnees_masquees.length > 0 && <Badge ton="attention" icone="alerte">Données retirées : {m.donnees_masquees.join(', ')}</Badge>}
+          {m.controle_ok === false && <Badge ton="erreur" icone="alerte">Contrôle des chiffres : écart</Badge>}
+          {details && dalila && <span>{[m.modele, m.duree_ms ? `${(m.duree_ms / 1000).toFixed(1)} s` : null,
+            m.outils.length ? `Outils : ${m.outils.map((o) => OUTILS_NOMS[o.outil] ?? o.outil).join(', ')}` : 'Aucun outil'].filter(Boolean).join(' · ')}</span>}
+        </div>
+        {details && m.sources.length > 0 && <p className="fil-sources">Sources : {m.sources.map((x, i) => {
+          const sur = x.url ? lienSur(x.url) : null
+          return <span key={i}>{i > 0 && ' · '}{sur ? <a href={sur} target="_blank" rel="noopener noreferrer">{x.titre ?? x.url}</a> : x.titre}</span>
+        })}</p>}
+      </div>
+    </li>
+  )
+}
+
+function PageConversation({ id }: { id: string }) {
+  const [d, setD] = useState<ConvDetail | null>(null)
+  const [erreur, setErreur] = useState<unknown>(null)
+  const [details, setDetails] = useState(false)
+  useEffect(() => {
+    let vivant = true
+    setD(null); setErreur(null)
+    api.get<ConvDetail>(`/conversations/${id}`).then((x) => vivant && setD(x), (e) => vivant && setErreur(e))
+    return () => { vivant = false }
+  }, [id])
+  const retour = () => (history.length > 1 ? history.back() : naviguer('/conversations'))
+  // Libellés des questions posées par carte : la réponse « • code : valeur » s'affiche avec sa question.
+  const libelles: Record<string, string> = {}
+  d?.messages.forEach((m) => { if (m.role === 'dalila') lireMessage(m.texte).questions.forEach((q) => { libelles[q.code] = q.libelle }) })
+  return (
+    <>
+      <div className="entete-page">
+        <div style={{ minWidth: 0 }}>
+          <Bouton variante="discret" petit icone="gauche" onClick={retour}>Conversations</Bouton>
+          <h1 className="titre-page" dir="auto" style={{ marginTop: 8 }}>{d?.titre ?? 'Conversation'}</h1>
+          {d && <p className="sous-titre">{d.promoteur_id ? <>Promoteur : {d.promoteur_nom ? `${d.promoteur_nom} · ` : ''}{d.promoteur_email}</> : <>Visiteur n° {d.visiteur_id}</>}
+            {' '}· commencée le {dateHeure(d.cree_le)} · {nombre(d.messages.length)} message{d.messages.length > 1 ? 's' : ''}</p>}
+        </div>
+        {d && <label className="interrupteur-libelle"><Interrupteur actif={details} surChange={setDetails} libelle="Détails techniques" />Détails techniques</label>}
+      </div>
+      {erreur ? <div className="carte"><Vide icone="alerte" titre="Conversation indisponible">{messageErreur(erreur)}</Vide></div>
+        : !d ? <div className="carte"><Chargement lignes={8} /></div> : (
+        <div className="conversation-page">
+          <section className="carte fil" aria-label="Échanges">
+            {d.messages.length === 0 ? <Vide icone="conversations" titre="Aucun message">La conversation est vide.</Vide> : (
+              <ol className="fil-liste">
+                {d.messages.map((m) => <Bulle key={m.id} m={m} libelles={libelles} details={details} />)}
+              </ol>
+            )}
           </section>
-        </>
+          <aside className="conversation-fiches">
+            <div className="carte"><Profil p={d.profil} /></div>
+            <div className="carte"><FicheEstimee id={d.id} f={d.fiche_ia} surMaj={(x) => setD({ ...d, fiche_ia: x })} /></div>
+          </aside>
+        </div>
       )}
-    </Fenetre>
+    </>
   )
 }
 

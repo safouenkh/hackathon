@@ -16,7 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.banc.controle import BALISE_RE, controler, message_correction, reparer_balises, valeurs_des_sources
 from app.processing.confidentialite import masquer
 from app.processing.questions import (
-    carte_texte, codes_de_carte, lire_reponses_carte, reponses_de_carte, retirer_cartes,
+    carte_texte, codes_de_carte, demande_plusieurs_infos, lire_reponses_carte, reponses_de_carte, retirer_cartes,
 )
 from app.processing.registre import OUTILS, executer
 from app.processing.schemas import QuestionCarte
@@ -96,7 +96,9 @@ Règles impératives :
    lignes « • code : valeur » : utilise-les avec les outils. Une seule information manque : une question avec
    les balises CHOIX suffit.
 6c. Porteur de projet qui veut être guidé, conseillé ou recevoir une étude de son projet (ex. « je suis jeune
-   diplômé, je veux lancer un projet », « guidez-moi pour mon usine ») : appelle entretien (reponses vide,
+   diplômé, je veux lancer un projet », « guidez-moi pour mon usine »), ou investisseur qui se présente sans
+   question précise (ex. « I am a German investor », « ena investisseur », « je veux investir en Tunisie ») :
+   jamais de questions écrites dans le texte ; appelle entretien (reponses vide,
    langue fr, ar ou en selon l'utilisateur ; arabizi -> fr). La carte s'affiche seule : écris UNE phrase. À
    chaque réponse, rappelle entretien avec TOUTES les réponses reçues depuis le début (code : valeur). Quand
    termine=true, donne url_etude (étude imprimable en PDF, faits sourcés) en une ou deux phrases. Ne décris pas
@@ -502,6 +504,15 @@ class Banc:
                             text=f"Tu as écrit l'appel de l'outil {ecrits[0]} dans le texte : appelle-le vraiment "
                                  "(function call), puis réponds. N'écris jamais un appel d'outil dans la réponse.")]))
                         continue
+                if corrections and not self.carte and demande_plusieurs_infos(texte):
+                    # Cas réel du 29/11 (« I am a german investor ») : 4 questions écrites dans le texte, sans carte.
+                    corrections -= 1
+                    self.journal("  !! plusieurs informations demandées sans carte -> correction demandée")
+                    self.historique.append(t.Content(role="user", parts=[t.Part.from_text(text=(
+                        "Ta réponse demande plusieurs informations dans le texte. Pose-les par une carte : appelle "
+                        "entretien si l'investisseur se présente ou veut être guidé pour son projet, sinon "
+                        "poser_questions. La carte s'affiche seule : écris ensuite UNE phrase."))]))
+                    continue
                 if corrections:
                     defauts = self.controler(question, texte)
                     if not defauts["ok"]:
