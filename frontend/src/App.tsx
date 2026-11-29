@@ -8,7 +8,8 @@ import type { Avertissement, ChampPage, DemandeEnvoyee, FormulairePage, Valeurs 
 type Etape = 'remplir' | 'relire' | 'envoye'
 // Avertissements utiles sur cette page (les prix ne figurent pas sur le formulaire).
 const AVERTISSEMENTS_PAGE = new Set(['point_a_verifier', 'lot_non_disponible', 'lot_introuvable', 'donnee_non_fraiche',
-  'valeur_non_preremplie', 'valeur_refusee', 'gouvernorat_non_reconnu', 'lot_orphelin', 'statut_inconnu'])
+  'valeur_non_preremplie', 'valeur_refusee', 'gouvernorat_non_reconnu', 'lot_orphelin', 'statut_inconnu',
+  'absent_carte_publique', 'zone_non_publiee'])
 
 export default function App() {
   const params = useMemo(() => new URLSearchParams(window.location.search), [])

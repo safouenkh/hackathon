@@ -43,6 +43,10 @@ def prix_zone(code_zone: int | None) -> tuple[int | None, list[C]]:
     """Prix indicatif Dt/m² d'une zone et ses avertissements."""
     if code_zone is None:
         return None, [C.prix_inconnu]
+    carte = repo.carte_appliquee()
+    if carte and code_zone in carte["prix_zones"]:
+        # Carte publique appliquée (migration 0023) : elle passe avant le dump (décision du 29/11)
+        return carte["prix_zones"][code_zone], [C.prix_indicatif]
     if code_zone in PRIX_ABERRANTS:
         return None, [C.prix_suspect]
     p = _zones_par_code().get(code_zone, {}).get("prixunitaire")
@@ -89,11 +93,17 @@ def construire_lot(ligne: repo.LigneLot) -> Lot:
     if surface is None:
         codes.append(C.surface_invalide)
     prix, codes_prix = prix_zone(ligne.code_zone if zone else None)
+    if ligne.prix_carte and ligne.prix_m2 is not None:
+        prix, codes_prix = ligne.prix_m2, [C.prix_indicatif]     # prix du lot lu sur la carte publique appliquée
     codes += codes_prix
     gouv, codes_gouv = gouvernorat(zone["gouv_id"]) if zone else (None, [])
     codes += codes_gouv
     st = statut_depuis_etape(ligne.etape)
     codes += list(st.avertissements)
+    if ligne.origine_statut == "absent_carte":
+        codes.append(C.absent_carte_publique)
+    elif ligne.origine_statut == "zone_masquee":
+        codes.append(C.zone_non_publiee)
     return Lot(
         lot_id=ligne.lot_id,
         numero=(ligne.numero or "").strip() or None,
@@ -105,6 +115,8 @@ def construire_lot(ligne: repo.LigneLot) -> Lot:
         prix_total_indicatif_dt=ligne.prix_total,
         statut=st.statut,
         code_etape=ligne.etape,
+        source_statut="carte_publique" if ligne.origine_statut == "carte" else "dump",
+        source_prix="carte_publique" if ligne.prix_carte else "dump",
         avertissements=list(dict.fromkeys(codes)),
     )
 
@@ -133,6 +145,12 @@ def _prov_lots(lots: list[Lot]) -> list[Provenance]:
     completes = sorted({str(l.zone_id) for l in lots if C.valeur_complementaire in l.avertissements})
     if completes:
         prov.append(Provenance(type="sql", table="assistant.zone_complements", ids=completes))
+    carte = repo.carte_appliquee()
+    sur_carte = [str(l.lot_id) for l in lots if "carte_publique" in (l.source_statut, l.source_prix)]
+    if carte and sur_carte:
+        # Statut ou prix lus sur la carte publique de l'AFI, à la date du relevé appliqué
+        prov.append(Provenance(type="url", table="assistant.carte_lots", ids=sur_carte, url=carte["source_url"],
+                               date_donnees=carte["date"]))
     return prov
 
 

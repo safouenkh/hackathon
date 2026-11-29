@@ -74,8 +74,17 @@ def test_chercher_resultats_tronques():
 def test_chercher_statut_gris_sur_demande():
     r = chercher_lots(ChercherLotsEntree(statuts=[StatutLot.inconnu], surface_min_m2=1, limite=50))
     assert r.donnees.lots and all(l.statut is StatutLot.inconnu for l in r.donnees.lots)
-    # Attendu indépendant : LOT_ETAPE = 5 dans le dump (501 lots), moins les 19 sans surface valide
-    assert r.donnees.total_correspondants == 482
+    # Attendu indépendant : LOT_ETAPE = 5 dans le dump (501 lots), moins les 19 sans surface valide (482), plus les lots
+    # proposés (étape 1 ou 4) d'une zone masquée sur la carte publique, zone_show = 0 (décision du 29/11)
+    from sqlalchemy import text
+
+    from app.db import get_engine
+    with get_engine().connect() as c:
+        masques = c.execute(text(
+            "SELECT count(*) FROM afi.lots l JOIN afi.zones z ON z.code_zone::text = l.zone_id "
+            "WHERE l.lot_etape IN (1, 4) AND z.zone_show = 0 AND l.lot_sup_lotis >= 1")).scalar_one()
+    assert masques > 0
+    assert r.donnees.total_correspondants == 482 + masques
     assert C.statuts_melanges not in codes(r)          # un seul statut, celui demandé
 
 

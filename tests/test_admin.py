@@ -3,6 +3,7 @@
 Sur la base `dalila` : un compte de test est créé puis supprimé ; tout ce que les tests modifient est remis
 dans son état d'origine (catégories de test supprimées, classement et paramètres restaurés).
 """
+import json
 import uuid
 
 import psycopg
@@ -530,7 +531,9 @@ def test_onglet_lots_lecture_seule_sans_champ_interdit(client):
     from sqlalchemy import text
     with get_engine().connect() as c:
         tous = c.execute(text("SELECT count(*) FROM afi.lots")).scalar_one()
-        dispo = c.execute(text("SELECT count(*) FROM afi.lots WHERE lot_etape = 1")).scalar_one()
+        # Disponibles : étape 1, hors zones masquées sur la carte publique (zone_show = 0, décision du 29/11)
+        dispo = c.execute(text("SELECT count(*) FROM afi.lots l LEFT JOIN afi.zones z ON z.code_zone::text = l.zone_id "
+                               "WHERE l.lot_etape = 1 AND z.zone_show IS DISTINCT FROM 0")).scalar_one()
         orphelins = c.execute(text("SELECT count(*) FROM afi.lots l LEFT JOIN afi.zones z "
                                    "ON z.code_zone::text = l.zone_id WHERE z.code_zone IS NULL")).scalar_one()
     r = client.get("/api/admin/lots").json()
@@ -910,3 +913,54 @@ def test_relecture_des_demarches_controlee(client, demarches_de_test):
     with _admin() as a:
         a.execute("DELETE FROM assistant.journal_admin WHERE action = 'lancer_relecture' AND objet = 'demarches' "
                   "AND apres->'demarches' ? %s", (url,))
+
+
+# ---------- relevés de la carte publique (migration 0023) ----------
+
+def test_releve_carte_ecarts_appliquer_retirer(client, compte, monkeypatch):
+    from app.sources import carte_afi
+    from tests.conftest import LOT_RAS_EL_MORJ_37
+    lances = []
+    monkeypatch.setattr(carte_afi, "lancer", lambda url, par: lances.append((url, par)))
+    par = f"test-releve-{uuid.uuid4().hex[:6]}"
+    with _admin() as a:
+        rid = a.execute("INSERT INTO assistant.releves_carte (source_url, demande_par, statut, fin_le) "
+                        "VALUES ('https://carte.test/', %s, 'termine', now()) RETURNING id", (par,)).fetchone()[0]
+        a.execute("INSERT INTO assistant.carte_lots (releve_id, lot_id, zone_id, numero, etape, source) "
+                  "VALUES (%s, %s, 932119, '37', 3, 'geometrie')", (rid, LOT_RAS_EL_MORJ_37))
+        a.commit()
+    try:
+        r = client.get("/api/admin/carte/releves").json()
+        assert any(x["id"] == rid for x in r["releves"]) and r["applique"] is None
+        e = client.get(f"/api/admin/carte/releves/{rid}/ecarts", params={"type": "statut"}).json()
+        assert e["total"] == 1 and e["ecarts"][0]["lot_id"] == LOT_RAS_EL_MORJ_37
+        assert e["ecarts"][0]["dump"]["statut"] == "disponible" and e["ecarts"][0]["carte"]["statut"] == "non_disponible"
+        assert "promoteur" not in json.dumps(e).lower()
+
+        assert client.post(f"/api/admin/carte/releves/{rid}/appliquer").status_code == 403     # en-tête anti-CSRF
+        assert client.post(f"/api/admin/carte/releves/{rid}/appliquer", headers=H).json()["applique"] == rid
+        assert client.get("/api/admin/carte/releves").json()["applique"] == rid
+        from app.processing.lots import details_lot
+        from app.processing.schemas import DetailsLotEntree, StatutLot
+        assert details_lot(DetailsLotEntree(lot_id=LOT_RAS_EL_MORJ_37)).donnees.lot.statut is StatutLot.non_disponible
+        assert client.post(f"/api/admin/carte/releves/{rid}/appliquer", headers=H).json()["detail"]["code"] == "deja_applique"
+        assert client.post("/api/admin/carte/retirer", headers=H).json() == {"applique": None, "avant": rid}
+        assert details_lot(DetailsLotEntree(lot_id=LOT_RAS_EL_MORJ_37)).donnees.lot.statut is StatutLot.disponible
+        assert client.post("/api/admin/carte/retirer", headers=H).status_code == 409
+
+        assert client.post("/api/admin/carte/releves", json={"url": "javascript:alert(1)"}, headers=H).status_code == 422
+        assert client.post("/api/admin/carte/releves", json={}, headers=H).status_code == 202
+        assert lances == [(get_settings().carte_afi_url, compte)]
+        with _admin() as a:
+            a.execute("INSERT INTO assistant.releves_carte (source_url, demande_par) VALUES ('https://carte.test/', %s)", (par,))
+            a.commit()
+            actions = [x[0] for x in a.execute("SELECT action FROM assistant.journal_admin WHERE compte = %s "
+                                               "AND action LIKE '%%releve_carte' ORDER BY id", (compte,))]
+        assert client.post("/api/admin/carte/releves", json={}, headers=H).status_code == 409       # un à la fois
+        assert actions == ["appliquer_releve_carte", "retirer_releve_carte", "lancer_releve_carte"]
+    finally:
+        with _admin() as a:
+            a.execute("DELETE FROM assistant.releves_carte WHERE demande_par = %s", (par,))
+            a.commit()
+        from app.repositories import afi
+        afi.vider_caches()

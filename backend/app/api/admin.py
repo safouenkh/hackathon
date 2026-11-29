@@ -571,6 +571,97 @@ def lister_lots(compte: Connecte, zone: Annotated[int | None, Query(ge=1, le=2_0
             "date_donnees": str(outils_lots.DATE_INSTANTANE_AFI)}
 
 
+# ---------- relevés de la carte publique des lots (migration 0023) ----------
+
+class DemandeReleve(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    # Vide : la carte officielle (CARTE_AFI_URL). Une autre adresse sert aux essais (copie locale de la carte).
+    url: str | None = Field(default=None, max_length=300, pattern=r"^https?://[A-Za-z0-9.:\[\]-]+(/[A-Za-z0-9._~/-]*)?$")
+
+
+TYPES_ECARTS = Literal["statut", "prix", "surface", "numero", "absent_de_la_carte", "hors_dump"]
+
+
+@router.get("/carte/releves")
+def lister_releves(compte: Connecte) -> dict:
+    """Relevés de la carte publique : état, bilan des écarts avec le dump, celui qui est appliqué."""
+    with _moteur().connect() as c:
+        return {"releves": repo.releves_carte(c), "applique": repo.carte_appliquee_id(c),
+                "source_par_defaut": get_settings().carte_afi_url}
+
+
+@router.post("/carte/releves", status_code=202)
+def lancer_releve(corps: DemandeReleve, compte: Connecte) -> dict:
+    """Relit la carte publique (processus séparé, environ une minute) ; rien n'est appliqué sans clic."""
+    from app.sources import carte_afi
+    with _moteur().connect() as c:
+        if any(r["statut"] == "en_cours" for r in repo.releves_carte(c, 5)):
+            raise HTTPException(status_code=409, detail={"code": "releve_en_cours"})
+    url = corps.url or get_settings().carte_afi_url
+    _ecrire(lambda c: repo.journaliser(c, compte.identifiant, "lancer_releve_carte", "releve_carte", None,
+                                       apres={"url": url}))
+    carte_afi.lancer(url, compte.identifiant)
+    return {"lance": True, "url": url}
+
+
+@router.get("/carte/releves/{releve_id}/ecarts")
+def ecarts_releve(releve_id: Annotated[int, Path(ge=1)], compte: Connecte,
+                  type: TYPES_ECARTS | None = None, zone: Annotated[int | None, Query(ge=1, le=2_000_000_000)] = None,
+                  page: Annotated[int, Query(ge=1, le=1000)] = 1,
+                  par_page: Annotated[int, Query(ge=10, le=200)] = 50) -> dict:
+    """Écarts lot par lot entre ce relevé et le dump AFI (lecture seule) ; même calcul que le bilan du relevé."""
+    from app.db import get_engine
+    from app.processing.statuts import statut_depuis_etape
+    from app.repositories import afi
+    from app.sources import carte_afi
+    with _moteur().connect() as c:
+        r = repo.releve_carte(c, releve_id)
+        if r is None:
+            raise HTTPException(status_code=404, detail={"code": "releve_introuvable"})
+        lots, zones = repo.lots_du_releve(c, releve_id)
+    with get_engine().connect() as c:
+        dump = afi.lots_pour_comparaison(c)
+    tous = carte_afi.ecarts(dump, lots, zones, set(afi.etapes_proposables()))
+    choisis = [e for e in tous if (type is None or type in e["types"]) and (zone is None or e["zone_id"] == zone)]
+    noms = {z["code_zone"]: (z["zone_libelle_francais"] or "").strip() for z in afi.zones()}
+
+    def vue(cote: dict | None, prix: object) -> dict | None:
+        if cote is None:
+            return None
+        return {"numero": (cote.get("numero") or "").strip() or None, "etape": cote.get("etape"),
+                "statut": statut_depuis_etape(cote.get("etape")).statut.value, "surface_m2": cote.get("surface_m2"),
+                "prix_dt_m2": prix}
+
+    debut = (page - 1) * par_page
+    return {"releve": r["id"], "total": len(choisis), "page": page, "par_page": par_page,
+            "ecarts": [{"lot_id": e["lot_id"], "zone_id": e["zone_id"], "zone": noms.get(e["zone_id"]),
+                        "types": e["types"],
+                        "carte": vue(e["carte"], carte_afi.prix_carte(e["carte"], zones) if e["carte"] else None),
+                        "dump": vue(e["dump"], e["dump"]["prix_dt_m2"] if e["dump"] else None)}
+                       for e in choisis[debut:debut + par_page]]}
+
+
+def _apres_application(resultat: dict) -> dict:
+    from app.repositories import afi
+    if resultat.get("refus"):
+        raise HTTPException(status_code=404 if resultat["refus"] == "releve_introuvable" else 409,
+                            detail={"code": resultat["refus"]})
+    afi.vider_caches()           # les outils lisent tout de suite le nouveau statut et le nouveau prix
+    return resultat
+
+
+@router.post("/carte/releves/{releve_id}/appliquer")
+def appliquer_releve(releve_id: Annotated[int, Path(ge=1)], compte: Connecte) -> dict:
+    """Ce relevé devient la référence de Dalila pour le statut et le prix des lots (décision du 29/11)."""
+    return _apres_application(_ecrire(lambda c: repo.appliquer_releve(c, compte.identifiant, releve_id)))
+
+
+@router.post("/carte/retirer")
+def retirer_releve(compte: Connecte) -> dict:
+    """Plus aucun relevé appliqué : Dalila revient au dump AFI."""
+    return _apres_application(_ecrire(lambda c: repo.retirer_releve(c, compte.identifiant)))
+
+
 # ---------- liens des organismes ----------
 
 class NouveauLien(BaseModel):

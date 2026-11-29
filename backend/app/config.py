@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     afi_dump_path: str = "Chatbot Dalila/Dalila use case 1/afi.sql"
     # URL publique de base des fichiers zone_documents.fichier (inconnue au 26/11/2026 : vide = pas de lien)
     afi_documents_base_url: str = ""
+    # Carte publique des lots (relevé, migration 0023) : adresse de la carte ; la copie locale sert aux essais
+    carte_afi_url: str = "https://afi.e-industrie.gov.tn/"
     # Adresse publique du front (pages formulaire) ; vide = liens relatifs « /formulaire/... »
     frontend_base_url: str = ""
     # Ontologie (Turtle) : vide = ontology/afi_ontology.ttl du dépôt

@@ -36,6 +36,10 @@ class CodeAvertissement(str, Enum):
     prix_suspect = "prix_suspect"                  # valeur aberrante connue : prix non communiqué
     prix_ecart_site_public = "prix_ecart_site_public"  # le site public affichait un autre prix le 26/11/2026
     statut_inconnu = "statut_inconnu"              # « gris » : pas d'information
+    # Relevé de la carte publique (migration 0023, décisions du 29/11) : le dump proposait ce lot, mais il est absent
+    # de la carte publique relevée, ou sa zone y est masquée -> statut inconnu, à confirmer auprès de l'AFI.
+    absent_carte_publique = "absent_carte_publique"
+    zone_non_publiee = "zone_non_publiee"
     donnee_non_fraiche = "donnee_non_fraiche"      # disponibilité à reconfirmer auprès de l'AFI
     surface_invalide = "surface_invalide"          # surface ≤ 0 dans les données
     lot_orphelin = "lot_orphelin"                  # lot sans zone connue : zone jamais devinée
@@ -173,7 +177,10 @@ class Lot(_Strict):
     prix_indicatif_dt_m2: int | None
     prix_total_indicatif_dt: int | None  # surface_m2 × prix_indicatif_dt_m2, calculé par l'outil
     statut: StatutLot
-    code_etape: int | None              # code brut LOT_ETAPE, pour traçabilité
+    code_etape: int | None              # code LOT_ETAPE retenu (carte publique appliquée, sinon dump), pour traçabilité
+    # D'où viennent le statut et le prix : « carte_publique » (relevé appliqué, migration 0023) ou « dump »
+    source_statut: Literal["carte_publique", "dump"] = "dump"
+    source_prix: Literal["carte_publique", "dump"] = "dump"
     # Rempli par chercher_lots quand `pres_de` est donné : distance de la zone à cet équipement.
     distance_equipement_km: float | None = None
     equipement_nom: str | None = None

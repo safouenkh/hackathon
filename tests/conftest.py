@@ -12,6 +12,36 @@ from app.config import get_settings
 from scripts import migrer
 
 
+@pytest.fixture(scope="session", autouse=True)
+def carte_mise_de_cote():
+    """Les attendus des tests sont lus dans le dump : un relevé de la carte appliqué (migration 0023) est mis de côté
+    pendant les tests, puis remis tel quel (même date, même compte). En cas d'arrêt brutal, le journal admin garde
+    l'action « appliquer_releve_carte » : un clic le réapplique."""
+    try:
+        c = psycopg.connect(get_settings().conninfo(admin=True), autocommit=True, connect_timeout=3)
+    except psycopg.OperationalError:
+        yield
+        return
+    with c:
+        try:
+            gardes = c.execute("SELECT id, applique_le, applique_par FROM assistant.releves_carte "
+                               "WHERE applique_le IS NOT NULL").fetchall()
+        except psycopg.errors.UndefinedTable:
+            yield
+            return
+        c.execute("UPDATE assistant.releves_carte SET applique_le = NULL, applique_par = NULL WHERE applique_le IS NOT NULL")
+        from app.repositories import afi
+        afi.vider_caches()
+        try:
+            yield
+        finally:
+            c.execute("UPDATE assistant.releves_carte SET applique_le = NULL, applique_par = NULL WHERE applique_le IS NOT NULL")
+            for rid, le, par in gardes:
+                c.execute("UPDATE assistant.releves_carte SET applique_le = %s, applique_par = %s WHERE id = %s",
+                          (le, par, rid))
+            afi.vider_caches()
+
+
 @pytest.fixture(scope="session")
 def base_disponible():
     """Saute les tests d'intégration si PostgreSQL n'est pas joignable."""

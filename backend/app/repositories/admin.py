@@ -1222,3 +1222,67 @@ def modifier_parametre_apprentissage(c: Connection, compte: str, cle: str, valeu
                    "WHERE cle = :k"), {"v": valeur, "p": compte, "k": cle})
     journaliser(c, compte, "modifier", "parametre_apprentissage", cle, {"valeur": float(avant)}, {"valeur": valeur})
     return {"cle": cle, "valeur": valeur}
+
+
+# ---------- relevés de la carte publique des lots (migration 0023) ----------
+
+_COLONNES_RELEVE = ("id, source_url, statut, demande_par, debut_le, fin_le, robots_txt, zones, lots, "
+                    "zones_sans_geometrie, bilan, erreur, applique_le, applique_par")
+
+
+def releves_carte(c: Connection, limite: int = 20) -> list[dict]:
+    return [dict(r) for r in c.execute(text(
+        f"SELECT {_COLONNES_RELEVE} FROM assistant.releves_carte ORDER BY id DESC LIMIT :n"),
+        {"n": min(limite, 50)}).mappings()]
+
+
+def releve_carte(c: Connection, releve_id: int) -> dict | None:
+    r = c.execute(text(f"SELECT {_COLONNES_RELEVE} FROM assistant.releves_carte WHERE id = :i LIMIT 1"),
+                  {"i": releve_id}).mappings().first()
+    return dict(r) if r else None
+
+
+def carte_appliquee_id(c: Connection) -> int | None:
+    return c.execute(text("SELECT id FROM assistant.carte_appliquee LIMIT 1")).scalar()
+
+
+def lots_du_releve(c: Connection, releve_id: int) -> tuple[dict[int, dict], dict[int, dict]]:
+    """(lots, zones) d'un relevé, au format de app.sources.carte_afi."""
+    lots = {r["lot_id"]: {k: r[k] for k in ("zone_id", "numero", "etape", "surface_m2", "prix_dt_m2", "source")}
+            for r in c.execute(text(
+                "SELECT lot_id, zone_id, numero, etape, surface_m2, prix_dt_m2, source FROM assistant.carte_lots "
+                "WHERE releve_id = :r ORDER BY lot_id LIMIT 100000"), {"r": releve_id}).mappings()}
+    zones = {r["zone_id"]: {"nom": r["nom"], "prix_dt_m2": r["prix_dt_m2"], "nb_lots": r["nb_lots"]}
+             for r in c.execute(text("SELECT zone_id, nom, prix_dt_m2, nb_lots FROM assistant.carte_zones "
+                                     "WHERE releve_id = :r ORDER BY zone_id LIMIT 5000"), {"r": releve_id}).mappings()}
+    return lots, zones
+
+
+def appliquer_releve(c: Connection, compte: str, releve_id: int) -> dict:
+    """Le relevé devient la référence des outils pour le statut et le prix (décision du 29/11)."""
+    r = c.execute(text("SELECT statut, applique_le FROM assistant.releves_carte WHERE id = :i FOR UPDATE"),
+                  {"i": releve_id}).mappings().first()
+    if r is None:
+        return {"refus": "releve_introuvable"}
+    if r["statut"] != "termine":
+        return {"refus": "releve_non_termine"}
+    avant = carte_appliquee_id(c)
+    if avant == releve_id:
+        return {"refus": "deja_applique"}
+    c.execute(text("UPDATE assistant.releves_carte SET applique_le = now(), applique_par = :p WHERE id = :i"),
+              {"p": compte, "i": releve_id})
+    journaliser(c, compte, "appliquer_releve_carte", "releve_carte", releve_id, avant={"applique": avant},
+                apres={"applique": releve_id})
+    return {"applique": releve_id, "avant": avant}
+
+
+def retirer_releve(c: Connection, compte: str) -> dict:
+    """Plus aucun relevé appliqué : les outils reviennent au dump (les relevés restent pour l'historique)."""
+    avant = carte_appliquee_id(c)
+    if avant is None:
+        return {"refus": "aucun_releve_applique"}
+    c.execute(text("UPDATE assistant.releves_carte SET applique_le = NULL, applique_par = NULL "
+                   "WHERE applique_le IS NOT NULL"))
+    journaliser(c, compte, "retirer_releve_carte", "releve_carte", avant, avant={"applique": avant},
+                apres={"applique": None})
+    return {"applique": None, "avant": avant}

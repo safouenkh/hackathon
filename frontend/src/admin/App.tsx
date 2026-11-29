@@ -8,6 +8,7 @@ import { Logo } from './ui/Logo'
 import { useTheme, type Theme } from './ui/theme'
 import { PageConversations, PagePromoteurs, PageVisiteurs } from './pages/Conversations'
 import { PageApprentissage } from './pages/Apprentissage'
+import { PageCarte } from './pages/Carte'
 import { PageDocuments } from './pages/Documents'
 import { PageFormulaires } from './pages/Formulaires'
 import { PageJournal } from './pages/Journal'
@@ -21,6 +22,7 @@ const PAGES = [
   { chemin: '/documents', nom: 'Cahiers des charges', icone: 'documents', titre: 'Cahiers des charges' },
   { chemin: '/liens', nom: 'Avantages et incitations', icone: 'externe', titre: 'Avantages et incitations' },
   { chemin: '/sicad', nom: 'Démarches SICAD', icone: 'demarches', titre: 'Démarches SICAD' },
+  { chemin: '/carte', nom: 'Carte des lots', icone: 'lots', titre: 'Carte des lots' },
   { chemin: '/formulaires', nom: 'Formulaires', icone: 'formulaires', titre: 'Formulaires' },
   { chemin: '/conversations', nom: 'Conversations', icone: 'conversations', titre: 'Conversations' },
   { chemin: '/promoteurs', nom: 'Promoteurs', icone: 'promoteurs', titre: 'Promoteurs' },
@@ -162,6 +164,7 @@ function Coquille({ compte, surDeconnexion }: { compte: Compte; surDeconnexion: 
             {page.chemin === '/documents' && <PageDocuments />}
             {page.chemin === '/liens' && <PageLiens />}
             {page.chemin === '/sicad' && <PageSicad />}
+            {page.chemin === '/carte' && <PageCarte />}
             {page.chemin === '/formulaires' && <PageFormulaires />}
             {page.chemin === '/conversations' && <PageConversations />}
             {page.chemin === '/promoteurs' && <PagePromoteurs />}

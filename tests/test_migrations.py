@@ -22,6 +22,7 @@ TABLES = {
     "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages", "entretien_questions", "conversation_fiches",
     "avis_reponses", "apprentissage_parametres", "apprentissage_signaux", "apprentissage_candidats",
     "apprentissage_synonymes", "apprentissage_journal", "lectures_ocr",
+    "releves_carte", "carte_zones", "carte_lots",
 }
 
 
@@ -538,3 +539,38 @@ def test_0022_une_lecture_active_par_version_et_admin_demande_seulement(conn):
     conn.execute("RESET ROLE")
     with pytest.raises(psycopg.errors.CheckViolation):          # un échec dit toujours pourquoi
         conn.execute("UPDATE assistant.lectures_ocr SET statut = 'echec', fin_le = now() WHERE version_id = %s", (vid,))
+
+
+def test_0023_releve_carte_un_seul_en_cours_admin_applique_seulement(conn):
+    rid = conn.execute("INSERT INTO assistant.releves_carte (source_url, demande_par) VALUES ('https://carte.test/', 'x') "
+                       "RETURNING id").fetchone()[0]
+    for requete, erreur in (
+            ("INSERT INTO assistant.releves_carte (source_url, demande_par) VALUES ('https://carte.test/', 'y')",
+             psycopg.errors.UniqueViolation),                                  # un seul relevé en cours
+            ("INSERT INTO assistant.releves_carte (source_url, demande_par) VALUES ('javascript:x', 'y')",
+             psycopg.errors.CheckViolation),
+            (f"UPDATE assistant.releves_carte SET applique_le = now(), applique_par = 'a' WHERE id = {rid}",
+             psycopg.errors.CheckViolation),                                   # jamais appliqué avant la fin
+            (f"UPDATE assistant.releves_carte SET statut = 'echec', fin_le = now() WHERE id = {rid}",
+             psycopg.errors.CheckViolation)):                                  # un échec dit pourquoi
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(erreur):
+            conn.execute(requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("UPDATE assistant.releves_carte SET statut = 'termine', fin_le = now() WHERE id = %s", (rid,))
+    conn.execute("INSERT INTO assistant.carte_lots (releve_id, lot_id, zone_id, etape, source) VALUES (%s, 1, 2, 3, 'liste')",
+                 (rid,))
+    assert conn.execute("SELECT count(*) FROM assistant.carte_appliquee").fetchone()[0] == 0
+    conn.execute("SET ROLE assistant_gestion")
+    conn.execute("UPDATE assistant.releves_carte SET applique_le = now(), applique_par = 'agent' WHERE id = %s", (rid,))
+    assert conn.execute("SELECT id FROM assistant.carte_appliquee").fetchone()[0] == rid
+    for requete in ("UPDATE assistant.releves_carte SET bilan = '{}' WHERE id = %s" % rid,
+                    "INSERT INTO assistant.carte_lots (releve_id, lot_id, zone_id, source) VALUES (%s, 2, 2, 'liste')" % rid,
+                    "DELETE FROM assistant.carte_lots WHERE releve_id = %s" % rid):
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):        # l'admin applique, il n'écrit pas le relevé
+            conn.execute(requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("SET ROLE assistant_lecture")
+    assert conn.execute("SELECT count(*) FROM assistant.carte_lots").fetchone()[0] == 1    # les outils le lisent
+    conn.execute("RESET ROLE")

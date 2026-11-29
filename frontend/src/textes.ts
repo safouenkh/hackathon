@@ -61,6 +61,8 @@ const fr = {
     gouvernorat_non_reconnu: 'Gouvernorat non reconnu',
     lot_orphelin: 'Lot sans zone connue',
     statut_inconnu: 'Pas d’information sur ce lot',
+    absent_carte_publique: 'Absent de la carte publique de l’AFI : à confirmer auprès de l’AFI',
+    zone_non_publiee: 'Zone non affichée sur la carte publique de l’AFI : à confirmer auprès de l’AFI',
   } as Record<string, string>,
 }
 
@@ -125,6 +127,8 @@ const ar: typeof fr = {
     gouvernorat_non_reconnu: 'ولاية غير معروفة',
     lot_orphelin: 'مقسم دون منطقة معروفة',
     statut_inconnu: 'لا توجد معلومات عن هذا المقسم',
+    absent_carte_publique: 'غير موجود على الخريطة العمومية للوكالة: يجب التأكد لدى الوكالة',
+    zone_non_publiee: 'المنطقة غير معروضة على الخريطة العمومية للوكالة: يجب التأكد لدى الوكالة',
   },
 }
 

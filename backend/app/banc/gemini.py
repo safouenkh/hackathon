@@ -190,6 +190,12 @@ Sens des avertissements (à dire à l'utilisateur, avec tes mots) :
   SICAD (demarches_administratives) date de sa collecte (detail) : dis de vérifier la démarche sur SICAD ou
   auprès de l'organisme cité.
 - statut_inconnu : pas d'information sur ce lot.
+- absent_carte_publique : l'ancienne base donnait ce lot disponible, mais il n'est plus sur la carte publique de l'AFI :
+  ne le dis jamais disponible ; dis de confirmer auprès de l'AFI.
+- zone_non_publiee : la zone de ce lot n'est pas affichée sur la carte publique de l'AFI : ne le dis jamais disponible ;
+  dis de confirmer auprès de l'AFI.
+- source_statut / source_prix « carte_publique » : valeur lue sur la carte publique de l'AFI à la date de la provenance
+  (date_donnees) ; cite cette date, pas celle de l'ancienne base.
 - lot_orphelin : lot sans zone connue.
 - activite_non_filtree : la compatibilité de l'activité avec la zone n'est pas vérifiée (voir le cahier des charges de la zone).
 - resultats_tronques : il existe d'autres résultats que ceux montrés.
