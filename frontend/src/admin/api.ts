@@ -65,6 +65,8 @@ const MESSAGES: Record<string, string> = {
   session_expiree: 'Votre session a expiré. Reconnectez-vous.',
   non_connecte: 'Connectez-vous pour continuer.',
   conflit: 'Cet élément existe déjà (même code ou même adresse).',
+  periode_invalide: 'Période non valide (un an au plus, jamais dans le futur).',
+  filtre_invalide: 'Filtre non reconnu : effacez les filtres.',
   releve_en_cours: 'Un relevé de la carte est déjà en cours : attendez sa fin.',
   releve_non_termine: "Ce relevé n'est pas terminé : il ne peut pas être appliqué.",
   deja_applique: 'Ce relevé est déjà celui que Dalila utilise.',

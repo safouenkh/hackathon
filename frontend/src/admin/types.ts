@@ -45,13 +45,24 @@ export interface EntreeJournal {
   avant: unknown; apres: unknown; le: string
 }
 
+export interface FiltreTableau {
+  code: string; libelle: string; principal: boolean
+  options: { valeur: string; libelle: string; n: number }[]
+}
+
+/** Tableau de bord métier : totaux seulement (backend app/admin/analytique.py). `null` : ne se filtre pas ainsi. */
 export interface Tableau {
-  documents: number; documents_sans_categorie: number; passages: number; passages_a_verifier: number
-  demandes: number; besoins_non_couverts: number; points_a_verifier: number
-  besoins_par_jour: { jour: string; n: number }[]; demandes_par_jour: { jour: string; n: number }[]
-  derniers_besoins: { id: number; question: string; langue: string | null; note_le: string }[]
-  categories: Categorie[]; journal: EntreeJournal[]
-  moteur: { llm_moteur: string; modele: string }
+  du: string; au: string; grain: 'heure' | 'jour'; points: string[]; conversations: number
+  comparable: boolean; incomplete: boolean; conservation_jours: number; premiere_donnee: string | null; tronque: boolean
+  series: { cle: string; libelle: string; total: number | null; precedent: number | null; valeurs: number[] | null }[]
+  gouvernorats: { gouvernorat: string; demandes: number; disponibles: number; aux_encheres: number }[]
+  offre_source: { type: 'carte_publique' | 'dump'; date: string }
+  secteurs: { cle: string; libelle: string; n: number }[]
+  services: { code: string; nom: string; consultes: number; preparations: number; formulaires: number | null }[]
+  filtres: FiltreTableau[]
+  surfaces: { cle: string; libelle: string; demandes: number; disponibles: number }[]
+  /** Usage simulé (migration 0024) : ce qu'il contient et s'il est compté dans les chiffres affichés. */
+  simulation: { conversations: number; formulaires: number; incluse: boolean }
 }
 
 export interface ServiceFormulaire {

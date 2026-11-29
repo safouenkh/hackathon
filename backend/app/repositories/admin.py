@@ -1150,31 +1150,70 @@ def ecrire_parametres(c: Connection, compte: str, valeurs: dict[str, str]) -> No
 
 # ---------- tableau de bord et journal ----------
 
-def tableau(c: Connection) -> dict:
-    un = lambda sql, **p: c.execute(text(sql), p).scalar_one()   # noqa: E731
-    return {
-        "documents": un("SELECT count(*) FROM assistant.documents"),
-        "documents_sans_categorie": un("SELECT count(*) FROM assistant.documents d WHERE NOT EXISTS "
-                                       "(SELECT 1 FROM assistant.document_categories dc WHERE dc.document_id = d.id)"),
-        "passages": un("SELECT count(*) FROM assistant.document_chunks"),
-        "passages_a_verifier": un("SELECT count(*) FROM assistant.document_chunks WHERE a_verifier"),
-        "demandes": un("SELECT count(*) FROM assistant.demandes"),
-        "besoins_non_couverts": un("SELECT count(*) FROM assistant.besoins_non_couverts"),
-        "points_a_verifier": un(
-            "SELECT (SELECT count(*) FROM assistant.parcours_elements e JOIN assistant.parcours_versions v "
-            "        ON v.id = e.version_id WHERE v.statut = 'publie' AND e.a_verifier) "
-            "     + (SELECT count(*) FROM assistant.parcours_formulaires pf JOIN assistant.parcours p "
-            "        ON p.id = pf.parcours_id WHERE p.actif AND pf.a_verifier)"),
-        "besoins_par_jour": [dict(r) for r in c.execute(text(
-            "SELECT date_trunc('day', note_le)::date AS jour, count(*) AS n FROM assistant.besoins_non_couverts "
-            "WHERE note_le > now() - interval '30 days' GROUP BY 1 ORDER BY 1 LIMIT 31")).mappings()],
-        "demandes_par_jour": [dict(r) for r in c.execute(text(
-            "SELECT date_trunc('day', envoyee_le)::date AS jour, count(*) AS n FROM assistant.demandes "
-            "WHERE envoyee_le > now() - interval '30 days' GROUP BY 1 ORDER BY 1 LIMIT 31")).mappings()],
-        "derniers_besoins": [dict(r) for r in c.execute(text(
-            "SELECT id, question, langue, note_le FROM assistant.besoins_non_couverts ORDER BY note_le DESC LIMIT 5"
-        )).mappings()],
-    }
+# ---------- tableau de bord métier (lectures ; calcul dans app.admin.analytique) ----------
+
+LIMITE_APPELS = 20_000
+
+
+def appels_outils(c: Connection, depuis, jusqua, outils: list[str]) -> list[dict]:
+    """Appels d'outils (nom et arguments) de [depuis, jusqu'à[, du plus ancien au plus récent (les plus récents si la
+    limite est atteinte). Ni texte de message ni identité."""
+    rows = c.execute(text(
+        "SELECT m.conversation_id::text AS conversation, m.cree_le, o.value->>'outil' AS outil, "
+        "o.value->'arguments' AS arguments FROM assistant.conversation_messages m "
+        "CROSS JOIN LATERAL jsonb_array_elements(m.outils) AS o "
+        "WHERE m.cree_le >= :d AND m.cree_le < :f AND o.value->>'outil' = ANY(CAST(:outils AS text[])) "
+        "ORDER BY m.id DESC LIMIT :n"),
+        {"d": depuis, "f": jusqua, "outils": outils, "n": LIMITE_APPELS}).mappings().all()
+    return [dict(r) for r in reversed(rows)]
+
+
+def demandes_pour_tableau(c: Connection, depuis, jusqua) -> list[dict]:
+    """Formulaires envoyés : date, service et lots visés seulement (jamais les valeurs ni le contact)."""
+    return [dict(r) for r in c.execute(text(
+        "SELECT d.envoyee_le, d.lot_ids, s.code AS service FROM assistant.demandes d "
+        "JOIN assistant.parcours p ON p.id = d.parcours_id JOIN assistant.services s ON s.id = p.service_id "
+        "WHERE d.envoyee_le >= :d AND d.envoyee_le < :f ORDER BY d.id DESC LIMIT 10000"),
+        {"d": depuis, "f": jusqua}).mappings()]
+
+
+def services_pour_tableau(c: Connection) -> list[dict]:
+    return [dict(r) for r in c.execute(text(
+        "SELECT code, nom FROM assistant.services WHERE actif ORDER BY ordre, code LIMIT 50")).mappings()]
+
+
+def premiere_donnee(c: Connection):
+    """Plus ancienne conversation ou demande conservée (None : aucune)."""
+    return c.execute(text("SELECT least((SELECT min(cree_le) FROM assistant.conversations), "
+                          "(SELECT min(envoyee_le) FROM assistant.demandes))")).scalar_one()
+
+
+# Usage simulé (migration 0024) : tables à part, lues par le tableau de bord seulement.
+
+def appels_simules(c: Connection, depuis, jusqua, outils: list[str]) -> list[dict]:
+    rows = c.execute(text(
+        "SELECT conversation::text AS conversation, cree_le, outil, arguments FROM assistant.simulation_appels "
+        "WHERE cree_le >= :d AND cree_le < :f AND outil = ANY(CAST(:outils AS text[])) "
+        "ORDER BY cree_le DESC, id DESC LIMIT :n"),
+        {"d": depuis, "f": jusqua, "outils": outils, "n": LIMITE_APPELS}).mappings().all()
+    return [dict(r) for r in reversed(rows)]
+
+
+def formulaires_simules(c: Connection, depuis, jusqua) -> list[dict]:
+    return [dict(r) for r in c.execute(text(
+        "SELECT envoyee_le, lot_ids, service FROM assistant.simulation_formulaires "
+        "WHERE envoyee_le >= :d AND envoyee_le < :f ORDER BY id DESC LIMIT 10000"),
+        {"d": depuis, "f": jusqua}).mappings()]
+
+
+def simulation_bilan(c: Connection) -> dict:
+    """Ce que contient l'usage simulé : conversations, formulaires, première date (None : rien de simulé)."""
+    r = c.execute(text(
+        "SELECT (SELECT count(DISTINCT conversation) FROM assistant.simulation_appels) AS conversations, "
+        "(SELECT count(*) FROM assistant.simulation_formulaires) AS formulaires, "
+        "least((SELECT min(cree_le) FROM assistant.simulation_appels), "
+        "(SELECT min(envoyee_le) FROM assistant.simulation_formulaires)) AS premiere")).mappings().one()
+    return dict(r)
 
 
 def journal(c: Connection, limite: int, decalage: int) -> tuple[list[dict], int]:

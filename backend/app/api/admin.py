@@ -12,6 +12,7 @@ Pas de `from __future__ import annotations` : FastAPI lit les types réels des p
 import hashlib
 import logging
 import uuid
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 import httpx
@@ -128,14 +129,77 @@ def moi(compte: Connecte) -> Compte:
 # ---------- tableau de bord ----------
 
 @router.get("/tableau")
-def tableau(compte: Connecte) -> dict:
-    s = params.effectifs(get_settings())
+def tableau(compte: Connecte, du: date | None = None, au: date | None = None,
+            filtre: Annotated[list[str] | None, Query(max_length=12)] = None, simulation: bool = True) -> dict:
+    """Tableau de bord métier sur une période (jours de Tunis, 30 derniers jours par défaut), avec des filtres
+    « code:valeur ». Totaux seulement (aucun nom, contact ni contenu de formulaire). `simulation` : ajoute l'usage
+    simulé (migration 0024) s'il en existe ; la réponse dit toujours combien il en contient."""
+    from datetime import datetime, timezone
+
+    from app.admin import analytique
+    from app.db import get_engine
+    from app.processing import lots as outils_lots
+    from app.processing.reference import GOUVERNORATS
+    from app.processing.schemas import StatutLot
+    from app.processing.statuts import etapes_pour
+    from app.repositories import afi, assistant
+
+    maintenant = datetime.now(timezone.utc)
+    aujourdhui = maintenant.astimezone(analytique.FUSEAU).date()
+    au = min(au or aujourdhui, aujourdhui)                  # un jour à venir est ramené à aujourd'hui
+    du = du or au - timedelta(days=29)
+    if du > au or (au - du).days >= analytique.DUREE_MAX_JOURS or du.year < 2020:
+        raise HTTPException(status_code=422, detail={"code": "periode_invalide"})
+    with get_engine().connect() as c:
+        questions = assistant.questions_entretien(c)
+    choisis: dict[str, str] = {}
+    for f in filtre or []:
+        code, _, valeur = f.partition(":")
+        if code not in analytique.codes_filtres(questions) or not 0 < len(valeur) <= 200:
+            raise HTTPException(status_code=422, detail={"code": "filtre_invalide"})
+        choisis[code] = valeur
+    debut, fin_periode, debut_avant = analytique.periode(du, au)
     with _moteur().connect() as c:
-        t = repo.tableau(c)
-        t["categories"] = repo.categories(c)
-        t["journal"] = repo.journal(c, 6, 0)[0]
-    t["moteur"] = {"llm_moteur": s.llm_moteur,
-                   "modele": s.ollama_model if s.llm_moteur == "ollama" else s.gemini_model}
+        appels = repo.appels_outils(c, debut_avant, fin_periode, list(analytique.OUTILS_LUS))
+        demandes = repo.demandes_pour_tableau(c, debut_avant, fin_periode)
+        services = repo.services_pour_tableau(c)
+        premiere = repo.premiere_donnee(c)
+        bilan = repo.simulation_bilan(c)
+        tronque = len(appels) >= repo.LIMITE_APPELS
+        if simulation and bilan["conversations"]:
+            simules = repo.appels_simules(c, debut_avant, fin_periode, list(analytique.OUTILS_LUS))
+            tronque = tronque or len(simules) >= repo.LIMITE_APPELS
+            appels = sorted(appels + simules, key=lambda a: a["cree_le"])
+            demandes = demandes + repo.formulaires_simules(c, debut_avant, fin_periode)
+            premiere = min(x for x in (premiere, bilan["premiere"]) if x is not None)
+    # Offre : lots disponibles et aux enchères par gouvernorat, avec le même statut que les outils de Dalila
+    dispo, _ = etapes_pour([StatutLot.disponible])
+    encheres, _ = etapes_pour([StatutLot.aux_encheres])
+    comptes = afi.comptes_lots_par_zone_etape()
+    offre: dict[str, dict] = {}
+    gouv_de_zone: dict[int, str] = {}
+    for z in afi.zones():
+        nom = GOUVERNORATS.get(z["gouv_id"])
+        if nom is None:
+            continue
+        gouv_de_zone[z["code_zone"]] = nom
+        o = offre.setdefault(nom, {"disponibles": 0, "aux_encheres": 0})
+        o["disponibles"] += sum(comptes.get((z["code_zone"], e), 0) for e in dispo)
+        o["aux_encheres"] += sum(comptes.get((z["code_zone"], e), 0) for e in encheres)
+    surfaces_offre = [(gouv_de_zone.get(z), s) for z, s in afi.surfaces_par_zone(dispo)]
+    with get_engine().connect() as c:
+        zones_lots = afi.zones_des_lots(c, sorted({l for d in demandes for l in d["lot_ids"] or []}))
+    t = analytique.construire(
+        appels=appels, demandes=demandes, services=services, questions=questions, offre=offre,
+        lot_gouvernorat={l: gouv_de_zone[z] for l, z in zones_lots.items() if z in gouv_de_zone},
+        du=du, au=au, filtres=choisis, maintenant=maintenant, premiere=premiere,
+        conservation_jours=get_settings().conservation_visiteurs_jours, surfaces_offre=surfaces_offre)
+    carte = afi.carte_appliquee()
+    t["offre_source"] = ({"type": "carte_publique", "date": str(carte["date"])} if carte
+                         else {"type": "dump", "date": str(outils_lots.DATE_INSTANTANE_AFI)})
+    t["simulation"] = {"conversations": bilan["conversations"], "formulaires": bilan["formulaires"],
+                       "incluse": bool(simulation and bilan["conversations"])}
+    t["tronque"] = tronque
     return t
 
 

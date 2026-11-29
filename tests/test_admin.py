@@ -198,12 +198,59 @@ def test_choix_du_moteur_applique_au_banc_puis_restaure(client):
                           (cle, valeur, par))
 
 
-def test_tableau_de_bord_chiffres_de_la_base(client):
-    t = client.get("/api/admin/tableau").json()
-    with _admin() as a:
-        assert t["documents"] == a.execute("SELECT count(*) FROM assistant.documents").fetchone()[0]
-        assert t["besoins_non_couverts"] == a.execute("SELECT count(*) FROM assistant.besoins_non_couverts").fetchone()[0]
-    assert {k["code"] for k in t["categories"]} >= {"formulaires", "avantages"}
+def test_tableau_de_bord_metier_sur_la_base(client):
+    from datetime import datetime, timedelta, timezone
+
+    from app.admin import analytique
+    au = datetime.now(timezone.utc).astimezone(analytique.FUSEAU).date()
+    du = au - timedelta(days=6)
+    r = client.get("/api/admin/tableau", params={"du": str(du), "au": str(au), "simulation": "false"})
+    assert r.status_code == 200, r.text
+    t = r.json()
+    debut, fin, _ = analytique.periode(du, au)
+    with _admin() as a:                                                  # comptages indépendants, en SQL
+        recherches = a.execute(
+            "SELECT count(DISTINCT m.conversation_id) FROM assistant.conversation_messages m, "
+            "jsonb_array_elements(m.outils) o WHERE m.cree_le >= %s AND m.cree_le < %s "
+            "AND o.value->>'outil' IN ('chercher_lots', 'lots_proches')", (debut, fin)).fetchone()[0]
+        formulaires = a.execute("SELECT count(*) FROM assistant.demandes WHERE envoyee_le >= %s AND envoyee_le < %s",
+                                (debut, fin)).fetchone()[0]
+        recherches_sim = a.execute(
+            "SELECT count(DISTINCT conversation) FROM assistant.simulation_appels WHERE cree_le >= %s AND cree_le < %s "
+            "AND outil IN ('chercher_lots', 'lots_proches')", (debut, fin)).fetchone()[0]
+        formulaires_sim = a.execute("SELECT count(*) FROM assistant.simulation_formulaires "
+                                    "WHERE envoyee_le >= %s AND envoyee_le < %s", (debut, fin)).fetchone()[0]
+        conversations_sim = a.execute("SELECT count(DISTINCT conversation) FROM assistant.simulation_appels").fetchone()[0]
+        lots_surface = a.execute("SELECT count(*) FROM afi.lots WHERE lot_sup_lotis > 0").fetchone()[0]
+        services = a.execute("SELECT count(*) FROM assistant.services WHERE actif").fetchone()[0]
+        contacts = [v for ligne in a.execute("SELECT * FROM assistant.demande_contacts LIMIT 20").fetchall()
+                    for v in ligne if isinstance(v, str) and len(v) > 5]
+    valeurs = {x["cle"]: x["total"] for x in t["series"]}
+    assert valeurs["recherches"] == recherches and valeurs["formulaires"] == formulaires
+    assert len(t["services"]) == services and len(t["points"]) == 7 and "besoins" not in t
+    assert t["offre_source"]["type"] in ("dump", "carte_publique")
+    assert t["simulation"] == {"conversations": conversations_sim, "formulaires": t["simulation"]["formulaires"],
+                               "incluse": False}
+    assert [s["libelle"] for s in t["surfaces"]] == list(analytique.TRANCHES["surface_m2"][1])
+    assert 0 < sum(s["disponibles"] for s in t["surfaces"]) <= lots_surface
+    assert not any(v in r.text for v in contacts)                        # aucun contact dans les totaux
+    # usage simulé (migration 0024) : ajouté aux vrais chiffres seulement s'il est demandé (par défaut oui)
+    s = client.get("/api/admin/tableau", params={"du": str(du), "au": str(au)}).json()
+    totaux = {x["cle"]: x["total"] for x in s["series"]}
+    assert s["simulation"]["incluse"] == bool(conversations_sim)
+    assert totaux["recherches"] == recherches + recherches_sim and totaux["formulaires"] == formulaires + formulaires_sim
+    o = client.get("/api/admin/tableau", params={"filtre": "origine:etranger"})
+    assert o.status_code == 200 and o.json()["filtres_actifs"] == {"origine": "etranger"}
+
+    # Sans paramètre : 30 derniers jours ; un jour à venir est ramené à aujourd'hui ; un seul jour : à l'heure
+    assert len(client.get("/api/admin/tableau").json()["points"]) == 30
+    assert client.get("/api/admin/tableau", params={"du": str(au), "au": str(au + timedelta(days=3))}).json()["grain"] == "heure"
+    f = client.get("/api/admin/tableau", params={"filtre": ["gouvernorat:Sfax", "secteur:industrie"]}).json()
+    assert f["filtres_actifs"] == {"gouvernorat": "Sfax", "secteur": "industrie"}
+    assert next(x for x in f["series"] if x["cle"] == "formulaires")["total"] is None
+    for mauvais in ({"du": str(au), "au": str(du)}, {"du": "2001-01-01"}, {"du": "pas-une-date"},
+                    {"filtre": "inconnu:x"}, {"filtre": "secteur:"}, {"filtre": ["secteur:a"] * 13}):
+        assert client.get("/api/admin/tableau", params=mauvais).status_code == 422, mauvais
 
 
 def _gestion():
@@ -221,6 +268,9 @@ def test_role_gestion_lit_les_demandes_sans_les_modifier_ni_toucher_au_journal()
                         "DELETE FROM assistant.demande_contacts",
                         "UPDATE assistant.journal_admin SET compte = 'x'",
                         "DELETE FROM assistant.journal_admin",
+                        "DELETE FROM assistant.simulation_appels",             # migration 0024 : lecture seule
+                        "INSERT INTO assistant.simulation_formulaires (lot, envoyee_le, service) "
+                        "VALUES ('x', now(), 'acquisition')",
                         "SELECT count(*) FROM afi.lots"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 c.execute(requete)

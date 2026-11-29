@@ -74,6 +74,16 @@ def comptes_lots_par_zone_etape() -> dict[tuple[int, int | None], int]:
     return {(r.code_zone, r.lot_etape): r.n for r in rows}
 
 
+def surfaces_par_zone(etapes: list[int]) -> list[tuple[int, int]]:
+    """(code_zone, surface en m²) des lots à ces étapes (statut retenu comme les outils) ; surface inconnue écartée."""
+    with get_engine().connect() as c:
+        rows = c.execute(text(
+            "SELECT z.code_zone, l.lot_sup_lotis AS surface" + _FROM_LOT +
+            " WHERE z.code_zone IS NOT NULL AND e.etape = ANY(CAST(:etapes AS integer[])) AND l.lot_sup_lotis > 0"
+            " LIMIT :n"), _params(etapes=etapes, n=LIMITE_REFERENTIEL, prix_exclus=[])).all()
+    return [(r.code_zone, int(r.surface)) for r in rows]
+
+
 @lru_cache
 def commodites_par_zone() -> dict[int, tuple[dict, ...]]:
     idx: dict[int, list[dict]] = {}
@@ -214,6 +224,15 @@ def libelles_lots(conn: Connection, lot_ids: list[int]) -> dict[int, str]:
         "ORDER BY l.lot_id LIMIT 30"), {"ids": list(lot_ids)[:30]}).all()
     return {r.lot_id: f"Lot {(r.lot_num or '').strip() or r.lot_id}" + (f" - {r.zone.strip()}" if (r.zone or "").strip() else "")
             for r in rows}
+
+
+def zones_des_lots(conn: Connection, lot_ids: list[int]) -> dict[int, int]:
+    """lot_id -> code_zone (les lots orphelins sont absents : leur zone n'est jamais devinée)."""
+    if not lot_ids:
+        return {}
+    return {r.lot_id: r.code_zone for r in conn.execute(text(
+        "SELECT l.lot_id, z.code_zone FROM afi.lots l JOIN afi.zones z ON z.code_zone::text = l.zone_id "
+        "WHERE l.lot_id = ANY(CAST(:ids AS integer[])) ORDER BY l.lot_id LIMIT 5000"), {"ids": list(lot_ids)[:5000]})}
 
 
 def lots_par_ids(conn: Connection, lot_ids: list[int], prix_exclus: list[int]) -> list[LigneLot]:

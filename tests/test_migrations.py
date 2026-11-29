@@ -22,7 +22,7 @@ TABLES = {
     "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages", "entretien_questions", "conversation_fiches",
     "avis_reponses", "apprentissage_parametres", "apprentissage_signaux", "apprentissage_candidats",
     "apprentissage_synonymes", "apprentissage_journal", "lectures_ocr",
-    "releves_carte", "carte_zones", "carte_lots",
+    "releves_carte", "carte_zones", "carte_lots", "simulation_appels", "simulation_formulaires",
 }
 
 
