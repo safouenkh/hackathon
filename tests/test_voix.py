@@ -49,6 +49,11 @@ def test_texte_a_lire_remplace_les_balises_et_retire_les_liens():
     assert t == "Voir Lot 12 dans El Krib: ok"
 
 
+def test_texte_a_lire_un_tableau_sans_ses_traits():
+    t = client.texte_a_lire("### Étapes\n| Étape | Action |\n| :--- | :--- |\n| **1** | Déposer la demande |\nFin.")
+    assert t == "Étapes Étape Action 1 Déposer la demande Fin."
+
+
 def test_texte_a_lire_exemple_reel_en_arabe():
     # Réponse réelle signalée le 27/11 : liens, code interne et citations en français lus à voix haute
     r = ("المنظمة المختصة: [APIA](https://www.apia.com.tn/incitations-financieres-2.html) (« Incitations "

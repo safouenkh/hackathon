@@ -400,3 +400,55 @@ def test_reponse_porte_l_action_de_carte_deduite_des_outils(bulle):
     assert r.json()["carte"] == {"zone_id": 932119, "lot_ids": [LOT_RAS_EL_MORJ_37], "focus": LOT_RAS_EL_MORJ_37}
     r = _envoyer(c, cid, "Quelles sont les démarches ?", [_outil("demarche", service="acquisition")])
     assert r.json()["carte"] is None                     # pas de lot ni de zone dans ce tour : la carte ne bouge pas
+
+
+# ---------- voix dans la bulle (BF7-BF9) : relais vers le service « langues et voix » ----------
+
+def test_voix_de_la_bulle_transcrit_lit_et_signale_le_silence(bulle, monkeypatch):
+    from app.langue import client as langue
+    recus = []
+
+    def transcrire(audio, type_media, langue_):
+        recus.append((audio, type_media, langue_))
+        if audio == b"silence":
+            raise langue.AucuneParole("aucune parole reconnue")
+        return {"texte": "je cherche un terrain à Sfax", "langue": "fr", "modele": "small"}
+    monkeypatch.setattr(langue, "transcrire", transcrire)
+    monkeypatch.setattr(langue, "lire", lambda texte, l: {"audio_base64": "UklGRg==", "langue": "fr", "texte_lu": texte})
+    monkeypatch.setattr(langue, "etat", lambda: {"disponible": True, "version": "0.8.1", "reconnaissance": "small"})
+    c = _client(bulle)
+    assert c.get("/voix/etat", headers={"Origin": SITE}).json() == {"disponible": True}     # rien de plus n'est montré
+    r = c.post("/voix/transcrire", content=b"audio-webm", headers=H | {"Content-Type": "audio/webm"})
+    assert r.status_code == 200 and r.json() == {"texte": "je cherche un terrain à Sfax", "langue": "fr"}
+    assert recus == [(b"audio-webm", "audio/webm", "auto")]
+    assert r.headers.get("access-control-allow-origin") == SITE
+    # le texte reconnu n'est pas envoyé à Dalila : aucune conversation créée (BF7, la personne relit d'abord)
+    assert c.get("/conversations").json()["conversations"] == []
+    assert c.post("/voix/transcrire", content=b"silence", headers=H | {"Content-Type": "audio/webm"}).json() == \
+        {"texte": "", "langue": None}
+    assert c.post("/voix/transcrire", content=b"x", headers={"Content-Type": "audio/webm"}).status_code == 403
+    assert c.post("/voix/lire", json={"texte": "Bonjour"}, headers=H).json()["audio_base64"] == "UklGRg=="
+    assert c.post("/voix/lire", json={"texte": ""}, headers=H).status_code == 422
+    assert c.post("/voix/lire", json={"texte": "x", "langue": "fr"}, headers=H).status_code == 422   # champ inconnu
+
+
+def test_voix_de_la_bulle_service_absent_et_usage_borne(bulle, monkeypatch):
+    from app.api import dalila
+    from app.langue import client as langue
+
+    def panne(*a, **k):
+        raise langue.ServiceLangueIndisponible("ConnectError")
+    monkeypatch.setattr(langue, "transcrire", panne)
+    monkeypatch.setattr(langue, "lire", panne)
+    c = _client(bulle)
+    r = c.post("/voix/transcrire", content=b"audio", headers=H | {"Content-Type": "audio/webm"})
+    assert r.status_code == 503 and r.json()["detail"] == {"code": "voix_indisponible"}        # sans trace
+    assert c.post("/voix/lire", json={"texte": "Bonjour"}, headers=H).json()["detail"] == {"code": "voix_indisponible"}
+    trop = c.post("/voix/transcrire", content=b"a", headers=H | {"Content-Type": "audio/webm",
+                                                                 "Content-Length": str(langue.TAILLE_AUDIO_MAX + 1)})
+    assert trop.status_code == 413
+    # 120 demandes de voix par heure et par adresse
+    monkeypatch.setattr(langue, "lire", lambda texte, l: {"audio_base64": ""})
+    c2 = _client({"app": _monter(dalila.creer_app([SITE]))})
+    codes = [c2.post("/voix/lire", json={"texte": "a"}, headers=H).status_code for _ in range(121)]
+    assert codes[:120] == [200] * 120 and codes[120] == 429

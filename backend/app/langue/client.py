@@ -23,6 +23,10 @@ _BALISE = re.compile(r"\[\[(ZONE|LOT|CHOIX|PDF|QUESTION):([^\]]*)\]\]")
 TAILLE_AUDIO_MAX = 20 * 1024 * 1024          # même borne que le service
 
 
+class AucuneParole(ValueError):
+    """Audio reçu mais aucune parole reconnue (trop court, silence, bruit)."""
+
+
 class ServiceLangueIndisponible(RuntimeError):
     """Service non configuré, injoignable, en erreur ou trop lent."""
 
@@ -46,6 +50,10 @@ def _post(chemin: str, **kwargs) -> dict:
         r = httpx.post(_url(chemin), timeout=get_settings().langue_timeout_seconds, **kwargs)
     except httpx.HTTPError as exc:
         raise ServiceLangueIndisponible(type(exc).__name__) from exc
+    if r.status_code == 422 and chemin == "/transcribe" and "ValueError" in r.text:
+        # Le service répond 422 « ValueError » quand l'audio est trop court ou sans parole (dalila/engines.py) :
+        # ce n'est pas une panne, la personne doit répéter.
+        raise AucuneParole("aucune parole reconnue")
     if r.status_code != 200:
         raise ServiceLangueIndisponible(f"HTTP {r.status_code}")
     return r.json()
@@ -218,6 +226,7 @@ def texte_a_lire(reponse: str, langue: str | None = None) -> str:
     t = re.sub(r"\[([^\]]+)\]\((?:https?://|/)[^)]*\)", r"\1", t)    # [texte](lien) -> texte
     t = re.sub(r"(?:https?://|www\.)\S+", "", t)                      # les liens se lisent à l'écran
     t = re.sub(r"\b\w+_\w+\b", "", t)                                  # codes internes (regime_ancien…)
+    t = re.sub(r"(?m)^(?=[^\n]*-{3})[ \t|:-]+$", " ", t)              # trait d'un tableau (« | :--- | »)
     t = re.sub(r"[*#`|>_]+", " ", t)
     if langue in DIALECTES_ARABES | {"ar"}:
         t = re.sub(r"\(\s*[^()؀-ۿ]*[A-Za-z][^()؀-ۿ]*\)", "", t)  # gloses en français

@@ -459,4 +459,55 @@ def creer_app(origines: list[str]) -> FastAPI:
         agent.oublier(cid)
         return {"ok": True}
 
+    # ---------- voix (BF7-BF9) : relais vers le service « langues et voix » ----------
+    # Le texte reconnu est rendu à la bulle, qui l'affiche dans le champ : il n'est envoyé qu'au clic (BF7).
+    # L'audio n'est jamais enregistré. Coût : calcul local (Whisper, Piper), borné par adresse.
+    limite_voix = securite.LimiteTentatives(maximum=120, fenetre_s=3600)
+
+    def borne_voix(request: Request) -> None:
+        cle = f"ip:{request.client.host if request.client else '?'}"
+        if limite_voix.bloque(cle):
+            raise HTTPException(status_code=429, detail={"code": "trop_de_messages"})
+        limite_voix.echec(cle)
+
+    @sous.get("/voix/etat")
+    def voix_etat() -> dict:
+        from app.langue import client as langue
+        e = langue.etat()
+        return {"disponible": bool(e.get("disponible"))}
+
+    @sous.post("/voix/transcrire")
+    async def voix_transcrire(request: Request) -> dict:
+        from app.langue import client as langue
+        if int(request.headers.get("content-length") or 0) > langue.TAILLE_AUDIO_MAX:
+            raise HTTPException(status_code=413, detail={"code": "audio_trop_long"})
+        borne_voix(request)
+        audio = await request.body()
+        if len(audio) > langue.TAILLE_AUDIO_MAX:
+            raise HTTPException(status_code=413, detail={"code": "audio_trop_long"})
+        try:
+            r = langue.transcrire(audio, request.headers.get("content-type", ""), "auto")
+        except langue.AucuneParole:
+            return {"texte": "", "langue": None}                    # la bulle affiche « rien entendu »
+        except ValueError:
+            raise HTTPException(status_code=422, detail={"code": "audio_invalide"})
+        except langue.ServiceLangueIndisponible:
+            raise HTTPException(status_code=503, detail={"code": "voix_indisponible"})
+        return {"texte": r.get("texte", ""), "langue": r.get("langue")}
+
+    class Lecture(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        texte: str = Field(min_length=1, max_length=4000)
+
+    @sous.post("/voix/lire")
+    def voix_lire(corps: Lecture, request: Request) -> dict:
+        from app.langue import client as langue
+        borne_voix(request)
+        try:
+            return langue.lire(corps.texte, None)
+        except ValueError:
+            raise HTTPException(status_code=422, detail={"code": "texte_vide"})
+        except langue.ServiceLangueIndisponible:
+            raise HTTPException(status_code=503, detail={"code": "voix_indisponible"})
+
     return sous
