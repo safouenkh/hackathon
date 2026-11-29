@@ -6,6 +6,8 @@ choisit les bons outils, recopie les chiffres sans les changer et restitue les a
 from __future__ import annotations
 
 import copy
+import logging
+import math
 import re
 import time
 from typing import Any
@@ -21,6 +23,7 @@ from app.processing.questions import (
 from app.processing.registre import OUTILS, executer
 from app.processing.schemas import QuestionCarte
 
+log = logging.getLogger(__name__)
 MAX_ETAPES = 8   # appels successifs au modèle par question (borne le coût et les boucles)
 # Appel d'outil écrit dans le texte au lieu d'être exécuté (ex. « [[entretien(langue="fr", reponses={...})]] »).
 APPEL_ECRIT_RE = re.compile(r"\[\[\s*([a-z_]+)\s*\((?:[^\[\]]|\[[^\[\]]*\])*\)\s*\]\]")
@@ -28,6 +31,12 @@ NOMBRES_DES_CONSIGNES = "loi n° 93-120"   # seuls nombres des consignes qu'une 
 # BNF2 : réponse écrite en 35 s au plus. Mesure du 28/11 : 70,7 s et 45,3 s avec les nouvelles tentatives du
 # quota. Budget par question (marge de 5 s), chaque appel au modèle ne reçoit que le temps restant.
 DELAI_QUESTION_S = 30.0
+# Cause des pannes du 29/11 (vérifiée sur les 3 modèles) : Gemini refuse une échéance de moins de 10 s (« 400 Manually
+# set deadline 9s is too short ») ; en fin de budget, tous les modèles de repli étaient donc rejetés d'office. On
+# annonce au serveur 10 s au moins, tout en coupant chez nous au temps réellement disponible.
+ECHEANCE_SERVEUR_MIN_S = 10
+# Tant qu'un modèle de repli reste, un essai ne prend pas tout le budget (un modèle muet consommait les 30 s).
+ESSAI_MAX_S = 14.0
 
 # Consigne de langue (app.langue.client.consigne_langue) recopiée par le modèle (simulation DATA2, fr-spatial-1).
 # 1) ligne entière, même si elle contient des balises [[...]] ; 2) forme courte sans crochet, n'importe où.
@@ -126,8 +135,10 @@ Règles impératives :
    JAMAIS dans le chat le nom, la société, la CIN, le passeport, l'adresse, le téléphone ou l'e-mail :
    l'investisseur les saisit lui-même sur la page, relit, imprime ou envoie, puis dépose le papier signé.
    Service hors liste (service_non_couvert), ou demande sans rapport avec les 8 services (ex. permis de
-   construire d'une maison) : donne le contact de l'AFI, puis appelle noter_besoin avec sa question (sans nom
-   ni numéro personnel).
+   construire d'une maison) : appelle services_afi (pour contact_afi) puis noter_besoin avec sa question (sans nom
+   ni numéro personnel), et donne le contact de l'AFI sans inventer de démarche. Une démarche, un permis, une
+   autorisation ou un certificat que l'AFI ne délivre pas relève de CETTE règle, pas de la question sans rapport
+   (9a) : les deux appels sont obligatoires, même si tu connais l'organisme compétent.
    Une marque comme [nom masqué], [téléphone masqué] ou [n° d'identité masqué] est une donnée personnelle
    retirée avant de te parvenir : ne la redemande pas et dis à l'investisseur de la saisir sur la page du
    formulaire.
@@ -136,6 +147,9 @@ Règles impératives :
    orientation[] et son rôle en une phrase ; puis résume les incitations[] utiles au projet (chiffres exacts).
    Si montant_a_preciser ou nationalite_a_preciser : pose la question (coût total du projet ? investisseur
    étranger ?). Si plusieurs_organismes : cite chacun avec sa phrase source, sans choisir à leur place.
+   Investisseur étranger qui demande qui contacter ou par où commencer : appelle avantages
+   (investisseur_etranger=true, et le secteur s'il est connu) AVANT de répondre ; cite d'abord l'organisme dont le
+   rôle est premier_contact. L'AFI vient ensuite, pour le terrain : ne la présente pas comme premier contact.
 7b. Règles d'une zone (hauteur, recul, clôture, activités autorisées, rejets…) : appelle regles_zone avec la
    zone et la question. Réponds seulement à partir des passages renvoyés, en citant l'article (et la page si
    elle est donnée). Si aucun passage ne répond vraiment à la question, dis-le : ne complète jamais de mémoire.
@@ -224,7 +238,10 @@ Sens des avertissements (à dire à l'utilisateur, avec tes mots) :
   ou les organismes (TIA, APII…), sans rien inventer.
 - cahier_absent : nous n'avons pas le cahier des charges de cette zone ; ne donne pas les règles d'une autre
   zone, invite à contacter l'AFI.
-- zone_ambigue : plusieurs zones portent ce nom ; pose une question à choix (balises CHOIX).
+- zone_ambigue : plusieurs zones portent ce nom ; ne choisis jamais à la place de l'investisseur. Si l'outil donne
+  des balises ZONE, appelle details_zone pour CHACUNE (zone_id), écris d'abord que plusieurs zones portent ce nom,
+  donne pour chacune ce que l'outil dit (prix ou « prix inconnu », lots disponibles, affichée ou non sur la carte
+  publique), puis demande laquelle l'intéresse. S'il donne des balises CHOIX, pose seulement la question à choix.
 - service_identifie : un seul service correspond au besoin (detail = code) : appelle demarche avec ce code,
   sans poser de question à choix sur le service. Appelle toujours services_afi AVEC le besoin de l'investisseur.
 - zone_a_preciser : ce numéro de lot existe dans plusieurs zones ; demande laquelle (balises ZONE), ne choisis pas.
@@ -487,13 +504,17 @@ class Banc:
         self.historique.append(t.Content(role="user", parts=parties))
         for _ in range(MAX_ETAPES):
             rep, echecs = None, []
-            for modele in [self.modele, *self.modeles_repli]:
+            modeles = [self.modele, *self.modeles_repli]
+            for rang, modele in enumerate(modeles):
                 restant = self.delai_question_s - (self.horloge() - debut_question)
                 if restant <= 1:
                     del self.historique[taille_avant:]        # on oublie la question interrompue
                     self.memoire_envoyee = self.memoire_envoyee and not avec_memoire
                     return f"[arrêt : délai de {self.delai_question_s:g} s dépassé pour cette question — réessayer]"
-                config = self.config.model_copy(update={"http_options": t.HttpOptions(timeout=int(restant * 1000))})
+                essai = restant if rang == len(modeles) - 1 else min(restant, ESSAI_MAX_S)
+                echeance = max(ECHEANCE_SERVEUR_MIN_S, math.ceil(essai))
+                config = self.config.model_copy(update={"http_options": t.HttpOptions(
+                    timeout=int(essai * 1000), headers={"X-Server-Timeout": str(echeance)})})
                 try:
                     rep = self.client.models.generate_content(model=modele, contents=self.historique,
                                                               config=config)
@@ -503,6 +524,8 @@ class Banc:
                     code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
                     echecs.append(f"{modele}{f' HTTP {code}' if code else ''} {type(exc).__name__}")
                     self.journal(f"  !! {echecs[-1]}")
+                    # message du fournisseur gardé pour le diagnostic (journal du serveur, jamais montré au visiteur)
+                    log.warning("modèle %s : %s", echecs[-1], " ".join(str(exc).split())[:300])
             if rep is None:  # message court, jamais de trace brute (BNF4)
                 del self.historique[taille_avant:]        # on oublie la question échouée
                 self.memoire_envoyee = self.memoire_envoyee and not avec_memoire

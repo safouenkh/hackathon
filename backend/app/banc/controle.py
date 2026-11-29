@@ -151,8 +151,11 @@ def reparer_balises(texte: str, valides: set[str]) -> tuple[str, list[tuple[str,
             memes = [v for v in candidates if v.split(":")[1] == ident]
             meilleure = memes[0] if len(memes) == 1 else None
         else:
-            meilleure = max(candidates, key=lambda v: SequenceMatcher(None, b, v).ratio(), default=None)
-            if meilleure and SequenceMatcher(None, b, meilleure).ratio() < _SEUIL_BALISE:
+            # autojunk=False : sinon, dès 200 caractères (URL encodées), les caractères fréquents sont ignorés et la
+            # ressemblance s'effondre (cas réel du 29/11 : 89,7 % au lieu de 98,5 %).
+            ressemblance = lambda v: SequenceMatcher(None, b, v, autojunk=False).ratio()  # noqa: E731
+            meilleure = max(candidates, key=ressemblance, default=None)
+            if meilleure and ressemblance(meilleure) < _SEUIL_BALISE:
                 meilleure = None
         if meilleure is None:
             return b

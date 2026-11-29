@@ -242,6 +242,30 @@ def test_chaque_appel_recoit_le_temps_restant():
     assert vus == [18000]                                      # 30 s - 12 s écoulées, en millisecondes
 
 
+@pytest.mark.parametrize("ecoule, attendus", [
+    (0.0, [(14000, "14"), (14000, "14"), (30000, "30")]),     # essais bornés tant qu'un repli reste
+    (22.0, [(8000, "10"), (8000, "10"), (8000, "10")]),       # moins de 10 s restantes : jamais d'échéance < 10 s
+])
+def test_echeance_annoncee_au_serveur_jamais_sous_10_s(ecoule, attendus, caplog):
+    """29/11 : « 400 Manually set deadline 9s is too short » rejetait les 3 modèles en fin de budget."""
+    vus = []
+
+    class Modeles(_FauxModeles):
+        def generate_content(self, model, contents, config):
+            o = config.http_options
+            vus.append((o.timeout, o.headers["X-Server-Timeout"]))
+            raise RuntimeError("modèle muet")
+
+    client = _FauxClient([_texte("jamais")])
+    client.models = Modeles([_texte("jamais")])
+    temps = iter([0.0, ecoule, ecoule, ecoule])
+    banc = Banc(client, "un", modeles_repli=["deux", "trois"], journal=lambda _l: None, delai_question_s=30,
+                horloge=lambda: next(temps))
+    assert banc.poser("bonjour").startswith("[modèle indisponible")
+    assert vus == attendus
+    assert "modèle muet" in caplog.text                       # la cause reste dans le journal du serveur
+
+
 def test_arabizi_avec_lettres_arabes_corrige_une_fois():
     from app.langue.client import consigne_langue
 

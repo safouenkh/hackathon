@@ -4,6 +4,7 @@ Lancement : .venv\\Scripts\\python.exe -m uvicorn app.main:app --app-dir backend
 Si le front est construit (frontend/dist, `npm run build`), il est servi sur /formulaire/... (même origine).
 """
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -20,6 +21,16 @@ from app.config import get_settings
 
 
 
+def _prechauffer_recherche() -> None:
+    """Charge le modèle de recherche avant la première question ; en cas d'échec, il sera chargé à la demande."""
+    try:
+        from app.semantique.passages import encodeur
+        encodeur().requete("terrain industriel")
+        logging.getLogger("uvicorn.error").info("modèle de recherche prêt")
+    except Exception as exc:
+        logging.getLogger(__name__).warning("préchauffage de la recherche impossible : %s", type(exc).__name__)
+
+
 @asynccontextmanager
 async def cycle_de_vie(_app: FastAPI):
     """Relecture automatique des pages des organismes si RELECTURE_AUTO=true (phase 6) ; conservation des
@@ -31,6 +42,8 @@ async def cycle_de_vie(_app: FastAPI):
     if _ORIGINES:
         from app.conversation.conservation import boucle
         taches.append(asyncio.create_task(boucle()))
+        if get_settings().prechauffage_recherche:
+            taches.append(asyncio.create_task(asyncio.to_thread(_prechauffer_recherche)))
     yield
     for t in taches:
         t.cancel()

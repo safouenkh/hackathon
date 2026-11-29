@@ -3,6 +3,7 @@ import uuid
 
 # Aucune chaîne d'apprentissage en arrière-plan pendant les tests (elle écrirait dans la base de développement).
 os.environ.setdefault("APPRENTISSAGE_AUTO", "false")
+os.environ.setdefault("PRECHAUFFAGE_RECHERCHE", "false")    # pas de chargement de modèle au démarrage de l'API
 
 import psycopg
 import pytest

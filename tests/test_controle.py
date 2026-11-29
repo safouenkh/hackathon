@@ -78,6 +78,16 @@ def test_url_pdf_abimee_retablie():
     assert controler(texte, [], VALIDES)["ok"]
 
 
+def test_longue_url_pdf_abimee_retablie():
+    """Cas réel du 29/11 (mainlevée) : au-delà de 200 caractères, « autojunk » de difflib faisait tomber la
+    ressemblance sous 90 % et le formulaire restait injoignable."""
+    debut = "[[PDF:https://www.afi.nat.tn/wp-content/uploads/2023/04/%D9%85%D8%B7%D9%84%D8%A8-%D8%AE%D8%AF%D9%85%D8%A9-"
+    fin = "-2021-%D9%86%D8%B3%D8%AE%D8%A9-%D8%A7%D9%84%D8%AD%D8%B1%D9%8A%D9%81-1.pdf:مطلب خدمة إدارية (ar)]]"
+    juste = debut + "%D8%A5%D8%AF%D8%A7%D8%B1%D9%8A%D8%A9-%D8%A3%D9%83%D8%AA%D9%88%D8%A8%D8%B1" + fin
+    abimee = debut + "%D8%A5%D8%AF%D8%A1%D8%B1%D9%8A%D8%A9-%D8%A3%D8%AA%D9%88%D8%A8%D8%B1" + fin
+    assert reparer_balises(f"Voir {abimee}", {juste}) == (f"Voir {juste}", [(abimee, juste)])
+
+
 def test_libelle_de_lot_change_retabli_par_l_identifiant():
     texte, _ = reparer_balises("[[LOT:7079:Lot 37]]", VALIDES)
     assert texte == "[[LOT:7079:Lot 37 - Ras El Morj Monastir]]"

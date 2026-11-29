@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import threading
 from functools import lru_cache
 from typing import Iterable, Protocol
 
@@ -44,6 +45,7 @@ class EncodeurBGEM3:
         self.nom = nom
         self._appareil = appareil
         self._modele = None
+        self._verrou = threading.Lock()
 
     def _chemin_modele(self) -> str:
         """Dossier local du modèle. Un nom du Hub est téléchargé sans la copie ONNX ni les images
@@ -57,14 +59,15 @@ class EncodeurBGEM3:
         return snapshot_download(repo_id=self.nom, allow_patterns=_FICHIERS_UTILES)
 
     def _charger(self):
-        if self._modele is None:
-            import torch
-            from FlagEmbedding import BGEM3FlagModel
+        with self._verrou:          # préchauffage et première question peuvent arriver ensemble : un seul chargement
+            if self._modele is None:
+                import torch
+                from FlagEmbedding import BGEM3FlagModel
 
-            appareil = self._appareil or ("cuda:0" if torch.cuda.is_available() else "cpu")
-            self._modele = BGEM3FlagModel(self._chemin_modele(), use_fp16=appareil.startswith("cuda"),
-                                          devices=[appareil])
-        return self._modele
+                appareil = self._appareil or ("cuda:0" if torch.cuda.is_available() else "cpu")
+                self._modele = BGEM3FlagModel(self._chemin_modele(), use_fp16=appareil.startswith("cuda"),
+                                              devices=[appareil])
+            return self._modele
 
     @staticmethod
     def _convertir(sortie, i: int) -> VecteurHybride:

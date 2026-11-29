@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     # Apprentissage contrôlé (migration 0020) : chaîne lancée en arrière-plan après un message ou un avis, au plus une
     # fois par période ; désactivée pendant les tests (tests/conftest.py).
     apprentissage_auto: bool = True
+    # Modèle de recherche chargé au démarrage de la bulle (sinon la 1re question « avantages » attend ≈ 14 s,
+    # mesure du 29/11) ; désactivé pendant les tests.
+    prechauffage_recherche: bool = True
     apprentissage_periode_s: int = 300
     # Interface web du banc (/banc) : désactivée par défaut, jamais en production
     banc_llm_actif: bool = False
