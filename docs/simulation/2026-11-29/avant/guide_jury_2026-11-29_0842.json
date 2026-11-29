@@ -1,0 +1,66 @@
+{
+ "modele": "gemini-3.5-flash-lite",
+ "cas": [
+  {
+   "code": "G03",
+   "critere": "Compréhension sémantique : référence au contexte",
+   "tours": [
+    {
+     "question": "Quels lots sont disponibles à Ras El Morj Monastir ?",
+     "reponse": "Voici une sélection de lots disponibles dans la zone industrielle [[ZONE:932119:Ras El Morj Monastir]] (le prix affiché est indicatif et le site public de l'AFI affichait un autre prix, à reconfirmer auprès de l'AFI) :\n\n- [[LOT:7080:Lot 39 - Ras El Morj Monastir]] : 1719 m², prix total indicatif de 120330 DT (70 DT/m²)\n- [[LOT:7081:Lot 39BIS - Ras El Morj Monastir]] : 1719 m², prix total indicatif de 120330 DT (70 DT/m²)\n- [[LOT:7090:Lot 50 - Ras El Morj Monastir]] : 1768 m², prix total indicatif de 123760 DT (70 DT/m²)\n- [[LOT:7088:Lot 48BIS - Ras El Morj Monastir]] : 2003 m², prix total indicatif de 140210 DT (70 DT/m²)\n- [[LOT:7087:Lot 47 - Ras El Morj Monastir]] : 2627 m², prix total indicatif de 183890 DT (70 DT/m²)\n- [[LOT:7079:Lot 37 - Ras El Morj Monastir]] : 3122 m², prix total indicatif de 218540 DT (70 DT/m²)\n- [[LOT:7094:Lot 54 - Ras El Morj Monastir]] : 3535 m², prix total indicatif de 247450 DT (70 DT/m²)\n- [[LOT:7095:Lot 55 - Ras El Morj Monastir]] : 3651 m², prix total indicatif de 255570 DT (70 DT/m²)\n- [[LOT:7089:Lot 49 - Ras El Morj Monastir]] : 4000 m², prix total indicatif de 280000 DT (70 DT/m²)\n- [[LOT:7092:Lot 52 - Ras El Morj Monastir]] : 4000 m², prix total indicatif de 280000 DT (70 DT/m²)\n\nD'autres lots sont également disponibles dans cette zone. Les données datent du 13/11/2026, la disponibilité et les prix sont à reconfirmer auprès de l'AFI.",
+     "duree_s": 3.6,
+     "appels": [
+      {
+       "outil": "chercher_lots",
+       "arguments": {
+        "statuts": [
+         "disponible"
+        ],
+        "zone_nom": "Ras El Morj",
+        "gouvernorat": "Monastir"
+       }
+      }
+     ],
+     "defauts": []
+    },
+    {
+     "question": "Et concernant cette même zone, à quelle distance est le port ?",
+     "reponse": "La zone industrielle [[ZONE:932119:Ras El Morj Monastir]] se trouve à 35 km du port de Sousse.",
+     "duree_s": 2.7,
+     "appels": [
+      {
+       "outil": "lots_proches",
+       "arguments": {
+        "zone_id": 932119,
+        "distance_max_km": 50,
+        "type": "port"
+       }
+      }
+     ],
+     "defauts": []
+    },
+    {
+     "question": "Et pour le premier lot que tu m'as cité, quelles sont les prochaines étapes pour l'acheter ?",
+     "reponse": "Pour acquérir un lot industriel auprès de l'AFI, les étapes principales sont :\n\n1. **Dépôt de la demande** : Vous devez déposer un dossier complet (comprenant la demande d'acquisition, l'étude économique et technique, l'attestation de dépôt du projet auprès de l'APII et les documents requis) au gouvernorat compétent, à l'attention du président du comité régional de suivi des zones industrielles.\n2. **Examen et avis** : Le comité régional examine le projet et transmet son procès-verbal à l'AFI.\n3. **Attribution** : La commission d'attribution de l'AFI valide l'attribution si le terrain est disponible et si les critères (emploi, investissement, activité autorisée, etc.) sont remplis. Vous recevez alors une lettre d'attribution indiquant la superficie et le prix, avec un délai de 30 jours pour régler le montant.\n4. **Délimitation et contrat** : Après le paiement du prix du lot, des frais de rédaction et de délimitation topographique, il est procédé à la délimitation du terrain, puis à la signature du contrat de vente.\n\nLe projet doit ensuite être réalisé et la production industrielle commencée dans un délai maximum de 3 ans. \n\nPour tout point particulier à confirmer, vous pouvez contacter l'AFI au +216 71 124 260 ou par e-mail / site web (www.afi.nat.tn), adresse : 9 et 13 rue Chott Mariem, Montplaisir, 1002 Tunis Belvédère.",
+     "duree_s": 22.2,
+     "appels": [
+      {
+       "outil": "services_afi",
+       "arguments": {
+        "besoin": "acheter un terrain industriel"
+       }
+      },
+      {
+       "outil": "demarche",
+       "arguments": {
+        "service": "acquisition",
+        "parcours": "gre_a_gre"
+       }
+      }
+     ],
+     "defauts": []
+    }
+   ]
+  }
+ ]
+}

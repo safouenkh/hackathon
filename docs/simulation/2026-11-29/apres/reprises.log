@@ -1,0 +1,30 @@
+=== LANGUES + PORT
+zone témoin : {'code_zone': 931301, 'zone_libelle_francais': 'KASSERINE', 'zc_distance': Decimal('204.00'), 'zc_libelle_francais': 'Sfax '}
+--- reprise recherche / en
+OK recherche   en        21.8 s ['chercher_lots'] 
+Here are available plots of 3000 m² and above in the industrial zone of Ras El Morj Monastir [[ZONE:932119:Ras El Morj Monastir]], listed starting from the lowest indicative price:
+
+• [[LOT:7079:Lot 37 - Ras El Morj Monastir]] : 3122 m², indicative price of 70 Dt/m², total indicative price 218540 DT.
+• [[LOT:7094:Lot 54 - Ras El Morj Monastir]] : 3535 m², indicative price of 70 Dt/m², total indicative price 247450 DT.
+• [[LOT:7095:Lot 55 - Ras El Morj Monastir]] : 3651 m², indicative price of 70 Dt/m², total indicative price 255570 DT.
+• [[LOT:7089:Lot 49 - Ras El Morj Monastir]] : 4000 m², indicative price of 70 Dt/m², total indicative price 280000 DT.
+• [[LOT:7092:Lot 52 - Ras El Morj Monastir]] : 4000 m², indicative price of 70 Dt/m², total indicative price 280000 DT.
+• [[LOT:7093:Lot 53 - Ras El Morj Monastir]] : 4001 m², indicative price of 70 Dt/m², total indicative price 280070 DT.
+• [[LOT:7085:Lot 44 - Ras El Morj Monastir]] : 4260 m², indicative price of 70 Dt/m², total indicative price 298200 DT.
+• [[LOT:7084:Lot 43 - Ras El Morj Monastir]] : 4358 m², indicative price of 70 Dt/m², total indicative price 305060 DT.
+• [[LOT:7086:Lot 45 - Ras El Morj Monastir]] : 4421 m², indicative price of 70 Dt/m², total indicative price 309470 DT.
+• [[LOT:7064:Lot 22 - Ras El Morj Monastir]] : 4624 m², indicative price of 70 Dt/m², total indicative price 323680 DT.
+
+Note: Prices are indicative (based on data from 13/11/2026) and may differ from the public website, and lot availability must be reconfirmed directly with AFI.
+--- À quelle distance du port se trouve la zone KASSERINE ? (3.0 s) attendu 204 km -> ABSENT
+[('lots_proches', {'type': 'port', 'zone_id': None}, None), ('details_zone', {'zone_nom': 'KASSERINE'}, None)]
+Plusieurs zones portent le nom de Kasserine : [[ZONE:930617:kASSERINE 4]], [[ZONE:931300:KASSERINE Extention]], [[ZONE:931301:KASSERINE]] et [[ZONE:932150:Kasserine 3]]. La distance au port n'est pas renseignée dans les données pour ces zones. La disponibilité est à reconfirmer auprès de l'AFI. La date des données est le 13/11/2026.
+--- How far is the KASSERINE zone from the port? (3.0 s) attendu 204 km -> ABSENT
+[('lots_proches', {'zone_id': None, 'type': 'port'}, None), ('chercher_lots', {'gouvernorat': 'Kasserine'}, None), ('lots_proches', {'zone_id': 931300}, None)]
+The AFI data does not provide a direct distance measurement from the Kasserine industrial zones to a port.
+=== S11
+OK  S11  21.6 s  ['avantages']  3andi projet sardine, chkoun ynajem y3awenni ?
+
+1/1 questions sans défaut ; temps médian 21.6 s, max 21.6 s ; jetons {'entree': 25190, 'sortie': 337} ; détail : simulation_2026-11-29_0932.json
+
+[exited with code 0]

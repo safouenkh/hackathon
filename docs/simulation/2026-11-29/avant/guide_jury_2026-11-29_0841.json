@@ -1,0 +1,27 @@
+{
+ "modele": "gemini-3.5-flash-lite",
+ "cas": [
+  {
+   "code": "G01b",
+   "critere": "Compréhension de l'intention : demande indirecte",
+   "tours": [
+    {
+     "question": "La banque me demande un papier pour mon prêt",
+     "reponse": "[arrêt : délai de 30 s dépassé pour cette question — réessayer]",
+     "duree_s": 29.5,
+     "appels": [
+      {
+       "outil": "services_afi",
+       "arguments": {
+        "besoin": "papier pour la banque prêt"
+       }
+      }
+     ],
+     "defauts": [
+      "pas de réponse : [arrêt : délai de 30 s dépassé pour cette question — réessayer]"
+     ]
+    }
+   ]
+  }
+ ]
+}

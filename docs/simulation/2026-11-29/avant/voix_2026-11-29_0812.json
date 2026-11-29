@@ -1,0 +1,272 @@
+{
+ "fr": {
+  "wer": 0.158,
+  "phrases": [
+   {
+    "reference": "Je cherche un terrain industriel à Sousse.",
+    "reconnu": "Je cherche en terrain industriel à souce.",
+    "langue_detectee": "fr",
+    "erreurs": 2,
+    "mots": 7,
+    "lecture_s": 0.28,
+    "transcription_s": 2.64
+   },
+   {
+    "reference": "Quel est le prix du lot à Monastir ?",
+    "reconnu": "Quel est le prix du lot à monastire ?",
+    "langue_detectee": "fr",
+    "erreurs": 1,
+    "mots": 8,
+    "lecture_s": 0.27,
+    "transcription_s": 2.64
+   },
+   {
+    "reference": "Comment obtenir une attestation de mainlevée ?",
+    "reconnu": "Comment obtenir une attestation de m'enlever ?",
+    "langue_detectee": "fr",
+    "erreurs": 2,
+    "mots": 6,
+    "lecture_s": 0.26,
+    "transcription_s": 2.7
+   },
+   {
+    "reference": "Je veux un lot près du port de Bizerte.",
+    "reconnu": "Je veux un lot près du port de Bizette.",
+    "langue_detectee": "fr",
+    "erreurs": 1,
+    "mots": 9,
+    "lecture_s": 0.26,
+    "transcription_s": 2.66
+   },
+   {
+    "reference": "Quels sont les services de l'agence foncière ?",
+    "reconnu": "Quels sont les services de l'Agence foncière ?",
+    "langue_detectee": "fr",
+    "erreurs": 0,
+    "mots": 8,
+    "lecture_s": 0.27,
+    "transcription_s": 2.67
+   }
+  ],
+  "transcription_mediane_s": 2.66,
+  "transcription_max_s": 2.7,
+  "lecture_mediane_s": 0.27,
+  "sous_4_s": 5
+ },
+ "en": {
+  "wer": 0.119,
+  "phrases": [
+   {
+    "reference": "I am looking for industrial land in Sousse.",
+    "reconnu": "I am looking for industrial land and cells.",
+    "langue_detectee": "en",
+    "erreurs": 2,
+    "mots": 8,
+    "lecture_s": 0.26,
+    "transcription_s": 2.64
+   },
+   {
+    "reference": "What is the price of the plot in Monastir?",
+    "reconnu": "What is the price of the plot in Monasterer?",
+    "langue_detectee": "en",
+    "erreurs": 1,
+    "mots": 9,
+    "lecture_s": 0.26,
+    "transcription_s": 2.7
+   },
+   {
+    "reference": "How can I get a certified copy of my contract?",
+    "reconnu": "How can I get a certified copy of my contract?",
+    "langue_detectee": "en",
+    "erreurs": 0,
+    "mots": 10,
+    "lecture_s": 0.31,
+    "transcription_s": 2.65
+   },
+   {
+    "reference": "I want a plot near the port of Bizerte.",
+    "reconnu": "I want to plot near the port of Bizzart.",
+    "langue_detectee": "en",
+    "erreurs": 2,
+    "mots": 9,
+    "lecture_s": 0.3,
+    "transcription_s": 2.68
+   },
+   {
+    "reference": "Which services does the agency offer?",
+    "reconnu": "Which services does the agency offer?",
+    "langue_detectee": "en",
+    "erreurs": 0,
+    "mots": 6,
+    "lecture_s": 0.28,
+    "transcription_s": 2.63
+   }
+  ],
+  "transcription_mediane_s": 2.65,
+  "transcription_max_s": 2.7,
+  "lecture_mediane_s": 0.28,
+  "sous_4_s": 5
+ },
+ "ar": {
+  "wer": 0.172,
+  "phrases": [
+   {
+    "reference": "أبحث عن أرض صناعية في سوسة.",
+    "reconnu": "أبحث عن أرض سناعية في سوسة",
+    "langue_detectee": "ar",
+    "erreurs": 1,
+    "mots": 6,
+    "lecture_s": 0.46,
+    "transcription_s": 2.87
+   },
+   {
+    "reference": "ما هو ثمن المقسم في المنستير؟",
+    "reconnu": "ما هو ثمن المقسمي في المنسطير",
+    "langue_detectee": "ar",
+    "erreurs": 2,
+    "mots": 6,
+    "lecture_s": 0.43,
+    "transcription_s": 2.81
+   },
+   {
+    "reference": "كيف أحصل على شهادة رفع اليد؟",
+    "reconnu": "كيف أحصل على شهادة رفع اليد",
+    "langue_detectee": "ar",
+    "erreurs": 0,
+    "mots": 6,
+    "lecture_s": 0.71,
+    "transcription_s": 2.71
+   },
+   {
+    "reference": "أريد مقسما قرب ميناء بنزرت.",
+    "reconnu": "أريد مقسمًا قرب مينا أبنزرت.",
+    "langue_detectee": "ar",
+    "erreurs": 2,
+    "mots": 5,
+    "lecture_s": 0.59,
+    "transcription_s": 2.8
+   },
+   {
+    "reference": "ما هي خدمات الوكالة العقارية الصناعية؟",
+    "reconnu": "ما هي خدمات الوكالة العقارية الصناعية؟",
+    "langue_detectee": "ar",
+    "erreurs": 0,
+    "mots": 6,
+    "lecture_s": 0.7,
+    "transcription_s": 2.79
+   }
+  ],
+  "transcription_mediane_s": 2.8,
+  "transcription_max_s": 2.87,
+  "lecture_mediane_s": 0.59,
+  "sous_4_s": 5
+ },
+ "de": {
+  "wer": 0.1,
+  "phrases": [
+   {
+    "reference": "Ich suche ein Industriegrundstück in Sousse.",
+    "reconnu": "Ich suche ein Industriegrundstück in Soße.",
+    "langue_detectee": "de",
+    "erreurs": 1,
+    "mots": 6,
+    "lecture_s": 0.28,
+    "transcription_s": 2.69
+   },
+   {
+    "reference": "Wie hoch ist der Preis des Grundstücks in Monastir?",
+    "reconnu": "Wie hoch ist der Preis des Grundstücks in Monastier?",
+    "langue_detectee": "de",
+    "erreurs": 1,
+    "mots": 9,
+    "lecture_s": 0.28,
+    "transcription_s": 2.68
+   },
+   {
+    "reference": "Wie bekomme ich eine beglaubigte Kopie meines Vertrags?",
+    "reconnu": "Wie bekomme ich eine unglaubliche Kopie meines Vertrags?",
+    "langue_detectee": "de",
+    "erreurs": 1,
+    "mots": 8,
+    "lecture_s": 0.3,
+    "transcription_s": 2.77
+   },
+   {
+    "reference": "Ich möchte ein Grundstück in der Nähe des Hafens von Bizerte.",
+    "reconnu": "Ich möchte ein Grundstück in der Nähe des Hafens von Bizette.",
+    "langue_detectee": "de",
+    "erreurs": 1,
+    "mots": 11,
+    "lecture_s": 0.3,
+    "transcription_s": 2.75
+   },
+   {
+    "reference": "Welche Dienste bietet die Agentur an?",
+    "reconnu": "Welche Dienste bietet die Agentur an?",
+    "langue_detectee": "de",
+    "erreurs": 0,
+    "mots": 6,
+    "lecture_s": 0.27,
+    "transcription_s": 2.7
+   }
+  ],
+  "transcription_mediane_s": 2.7,
+  "transcription_max_s": 2.77,
+  "lecture_mediane_s": 0.28,
+  "sous_4_s": 5
+ },
+ "tr": {
+  "wer": 0.077,
+  "phrases": [
+   {
+    "reference": "Sousse bölgesinde sanayi arsası arıyorum.",
+    "reconnu": "Soğuse bölgesinde sanayi arsası arıyorum.",
+    "langue_detectee": "tr",
+    "erreurs": 1,
+    "mots": 5,
+    "lecture_s": 0.3,
+    "transcription_s": 2.7
+   },
+   {
+    "reference": "Monastir'deki arsanın fiyatı nedir?",
+    "reconnu": "Monastir'deki arsanın fiyatı nedir?",
+    "langue_detectee": "tr",
+    "erreurs": 0,
+    "mots": 5,
+    "lecture_s": 0.28,
+    "transcription_s": 2.67
+   },
+   {
+    "reference": "Sözleşmemin onaylı bir kopyasını nasıl alabilirim?",
+    "reconnu": "sözleşmemin onaylı bir kopyasını nasıl alabilirim?",
+    "langue_detectee": "tr",
+    "erreurs": 0,
+    "mots": 6,
+    "lecture_s": 0.29,
+    "transcription_s": 2.73
+   },
+   {
+    "reference": "Bizerte limanına yakın bir arsa istiyorum.",
+    "reconnu": "Bizzerte limanına yakın bir arsa istiyorum.",
+    "langue_detectee": "tr",
+    "erreurs": 1,
+    "mots": 6,
+    "lecture_s": 0.3,
+    "transcription_s": 2.68
+   },
+   {
+    "reference": "Ajans hangi hizmetleri sunuyor?",
+    "reconnu": "Ajans hangi hizmetleri sunuyor.",
+    "langue_detectee": "tr",
+    "erreurs": 0,
+    "mots": 4,
+    "lecture_s": 0.27,
+    "transcription_s": 2.68
+   }
+  ],
+  "transcription_mediane_s": 2.68,
+  "transcription_max_s": 2.73,
+  "lecture_mediane_s": 0.29,
+  "sous_4_s": 5
+ }
+}

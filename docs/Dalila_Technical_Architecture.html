@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dalila | Technical Architecture and Technology Choices</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 16mm; @bottom-left { content: "DALILA | Technical architecture"; font: 8pt "Segoe UI", sans-serif; color: #6b7a8c; }
+          @bottom-right { content: "Page " counter(page); font: 8pt "Segoe UI", sans-serif; color: #6b7a8c; } }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font: 9.6pt/1.45 "Segoe UI", Arial, sans-serif; color: #1f2933; margin: 0; }
+  h1 { font-size: 30pt; color: #14304f; margin: 0; line-height: 1.1; }
+  .sub { font-size: 14pt; color: #56657a; margin: 0 0 10px; }
+  h2 { font-size: 14pt; color: #14304f; margin: 16px 0 7px; break-after: avoid; }
+  h2 span { color: #2563a8; margin-right: 6px; }
+  p { margin: 0 0 7px; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.8pt; line-height: 1.3; }
+  th { background: #14304f; color: #fff; text-align: left; padding: 5px 7px; font-weight: 600; }
+  td { padding: 3px 7px; border-bottom: 1px solid #d5dde8; vertical-align: top; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  tr.group td { background: #e8f1fb; font-weight: 700; color: #14304f; }
+  td:first-child { font-weight: 600; width: 25%; }
+  .tech td:nth-child(2) { width: 24%; }
+  code { font: 8.6pt Consolas, monospace; }
+  .diagram { display: block; width: 86%; margin: 0 auto; break-inside: avoid; }
+  .diagram text { text-anchor: middle; font-family: "Segoe UI", Arial, sans-serif; }
+  .diagram .t { font-size: 18px; font-weight: 700; fill: #14304f; }
+  .diagram .s { font-size: 15px; fill: #1f2933; }
+  .diagram .i { font-size: 15px; font-style: italic; fill: #56657a; }
+  .diagram .or { font-size: 16px; font-weight: 700; fill: #56657a; }
+  .caption { text-align: center; font-size: 8.4pt; font-style: italic; color: #56657a; margin: 4px 0 0; }
+  ol, ul { margin: 0; padding-left: 18px; }
+  li { margin-bottom: 3px; }
+  .note { border-left: 3px solid #2563a8; background: #eef5fd; padding: 6px 10px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<h1>DALILA</h1>
+<p class="sub">Technical Architecture &amp; Technology Choices</p>
+<p>Dalila helps investors find AFI industrial land, understand AFI procedures and prepare requests. It is a tool-using AI agent: the language model chooses the tools, the tools read the data and return facts with their sources, and the model writes the answer.</p>
+
+<h2><span>1</span>Architecture at a glance</h2>
+<svg class="diagram" viewBox="40 6 834 662" role="img" aria-label="Dalila system architecture">
+    <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#56626f"/></marker></defs>
+    <rect x="224" y="12" width="466" height="82" rx="10" fill="#eaf2fb" stroke="#2563a8" stroke-width="1.8"/>
+    <text class="t" x="457" y="40.5">Investor / entrepreneur</text>
+    <text class="s" x="457" y="60.5">Tunisian &amp; Arabizi &#8226; French &#8226; English &#8226; Arabic</text>
+    <text class="s" x="457" y="79.5">Algerian &#8226; Libyan &#8226; German &#8226; Turkish</text>
+    <path d="M457 94 V121" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <rect x="224" y="123" width="466" height="63" rx="10" fill="#f0f3f6" stroke="#66758a" stroke-width="1.8"/>
+    <text class="t" x="457" y="151.5">Chat interface</text>
+    <text class="s" x="457" y="171.5">Website chat bubble &#8226; text and voice</text>
+    <path d="M457 186 V211" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <rect x="174" y="213" width="566" height="67" rx="10" fill="#e7f5f2" stroke="#17806d" stroke-width="1.8"/>
+    <text class="t" x="457" y="243.5">FastAPI backend + custom orchestrator</text>
+    <text class="s" x="457" y="263.5">Python: masking &#8226; language &#8226; state &#8226; 16 tool calls</text>
+    <path d="M457 280 V303 M177 303 H737" fill="none" stroke="#56626f" stroke-width="1.8"/>
+    <path d="M177 303 V325" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <path d="M457 303 V325" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <path d="M737 303 V325" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <rect x="48" y="327" width="259" height="90" rx="10" fill="#eaf2fb" stroke="#2563a8" stroke-width="1.8"/>
+    <text class="t" x="177.5" y="359.5">PostgreSQL</text>
+    <text class="s" x="177.5" y="379.5">Exact filters</text>
+    <text class="s" x="177.5" y="398.5">Zones &#8226; lots &#8226; attributes</text>
+    <rect x="327" y="327" width="260" height="90" rx="10" fill="#fdf1e2" stroke="#b06a1b" stroke-width="1.8"/>
+    <text class="t" x="457" y="359.5">Qdrant</text>
+    <text class="s" x="457" y="379.5">Meaning + keyword search</text>
+    <text class="s" x="457" y="398.5">Document passages + vectors</text>
+    <rect x="607" y="327" width="259" height="90" rx="10" fill="#e7f5f2" stroke="#17806d" stroke-width="1.8"/>
+    <text class="t" x="736.5" y="359.5">RDF / RDFLib</text>
+    <text class="s" x="736.5" y="379.5">SPARQL graph queries</text>
+    <text class="s" x="736.5" y="398.5">Zones &#8226; rules &#8226; procedures</text>
+    <path d="M177 417 V438 H737 V417" fill="none" stroke="#56626f" stroke-width="1.8"/>
+    <path d="M457 417 V458" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <rect x="174" y="460" width="566" height="67" rx="10" fill="#f0f3f6" stroke="#66758a" stroke-width="1.8"/>
+    <text class="t" x="457" y="490.5">Evidence assembly + validation</text>
+    <text class="s" x="457" y="510.5">Sources &#8226; pages &#8226; status &#8226; warnings</text>
+    <path d="M457 527 V534" fill="none" stroke="#56626f" stroke-width="1.8"/>
+    <text class="i" x="457" y="550">Orchestrator uses ONE model route, set in configuration</text>
+    <path d="M457 556 V561 M252 561 H662" fill="none" stroke="#56626f" stroke-width="1.8"/>
+    <path d="M252 561 V592" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <path d="M662 561 V592" fill="none" stroke="#56626f" stroke-width="1.8" marker-end="url(#tip)"/>
+    <rect x="72" y="594" width="360" height="66" rx="10" fill="#f0ecf9" stroke="#6d4fa8" stroke-width="1.8"/>
+    <text class="t" x="252" y="624">Gemini API</text>
+    <text class="s" x="252" y="644">Cloud model &#8226; default</text>
+    <text class="or" x="457" y="633">or</text>
+    <rect x="482" y="594" width="360" height="66" rx="10" fill="#e7f5f2" stroke="#17806d" stroke-width="1.8"/>
+    <text class="t" x="662" y="624">Qwen 3.5 4B</text>
+    <text class="s" x="662" y="644">Local model &#8226; Ollama</text>
+</svg>
+<p class="caption">The selected model requests the tools through the orchestrator, and the figures in its answer are checked against the tool results.</p>
+
+<h2><span>2</span>How a question is answered</h2>
+<ol>
+  <li><b>Receive.</b> The question is typed, or spoken and transcribed so the user can check it before sending.</li>
+  <li><b>Protect.</b> E-mails, phone numbers, ID numbers and announced names are masked before the model sees the text.</li>
+  <li><b>Detect language.</b> The model is asked to answer in the same language and script.</li>
+  <li><b>Use tools.</b> The model selects tools (function calling). Python runs them one at a time, within a limit of 8 model steps and a 30-second budget.</li>
+  <li><b>Check.</b> Figures and clickable tags are compared with the tool results; if they do not match, one correction is requested.</li>
+  <li><b>Answer.</b> The reply is shown with its sources and can be read aloud.</li>
+</ol>
+
+<h2 style="break-before: page; margin-top: 0"><span>3</span>Technology choices</h2>
+<table class="tech">
+  <thead><tr><th>Tool</th><th>Role</th><th>Why we chose it</th></tr></thead>
+  <tbody>
+    <tr class="group"><td colspan="3">Application</td></tr>
+    <tr><td>FastAPI</td><td>REST API</td><td>Validated endpoints and automatic API documentation, in Python like our AI libraries.</td></tr>
+    <tr><td>Custom Python orchestrator</td><td>Agent loop</td><td>Direct control of tools, safeguards and time budget, with no agent framework.</td></tr>
+    <tr><td>Pydantic</td><td>Tool contracts</td><td>Validates every tool call; the same schemas describe the tools to the model.</td></tr>
+    <tr><td>Uvicorn</td><td>Web server</td><td>Light, standard server for FastAPI.</td></tr>
+    <tr><td>httpx</td><td>Service calls</td><td>Simple client with timeouts for the speech service and Ollama.</td></tr>
+    <tr><td>React, TypeScript, Vite</td><td>Forms and admin pages</td><td>Typed, reusable components and a fast build.</td></tr>
+    <tr><td>JavaScript</td><td>Chat bubble</td><td>Integrates directly into the website.</td></tr>
+    <tr><td>Leaflet</td><td>Website map</td><td>Light, open-source interactive maps.</td></tr>
+
+    <tr class="group"><td colspan="3">Data and retrieval</td></tr>
+    <tr><td>PostgreSQL</td><td>Main database</td><td>Exact filters on lots and zones; a read-only role cannot read personal columns.</td></tr>
+    <tr><td>SQLAlchemy, Psycopg 3</td><td>Database access</td><td>Parameterised queries and managed connections.</td></tr>
+    <tr><td>Qdrant</td><td>Document search</td><td>Combines meaning-based and keyword search, filtered by document or organisation.</td></tr>
+    <tr><td>BGE-M3</td><td>Embeddings</td><td>One local multilingual model for both kinds of search.</td></tr>
+    <tr><td>FlagEmbedding, PyTorch</td><td>Runs BGE-M3</td><td>Library made for this model; uses the GPU when available.</td></tr>
+    <tr><td>RDFLib, OWL ontology</td><td>Knowledge graph</td><td>Runs SPARQL inside the API, with no extra server. Turtle export is available for Apache Jena Fuseki.</td></tr>
+
+    <tr class="group"><td colspan="3">Language models</td></tr>
+    <tr><td>Gemini API (<code>google-genai</code>)</td><td>Default model</td><td>Free API tier, tool calling and no local model hardware.</td></tr>
+    <tr><td>Qwen 3.5 4B with Ollama</td><td>Local option</td><td>Runs on our machine with simple setup. Not the default: in a trial on 28 November 2026 it was slower than the chosen limit allows when cold, and skipped a tool call.</td></tr>
+
+    <tr class="group"><td colspan="3">Collecting and reading documents</td></tr>
+    <tr><td>Requests, BeautifulSoup</td><td>AFI website capture</td><td>Simple page download and HTML parsing, used in the website repository.</td></tr>
+    <tr><td>urllib</td><td>Organisation pages</td><td>Built into Python, enough for a controlled list of links; respects <code>robots.txt</code>.</td></tr>
+    <tr><td>trafilatura, lxml</td><td>HTML text</td><td>Keeps the main content and tables and drops menus.</td></tr>
+    <tr><td>pypdf</td><td>Digital PDFs</td><td>Light text extraction.</td></tr>
+    <tr><td>Docling, RapidOCR, ONNX Runtime</td><td>Scanned PDFs</td><td>Local OCR in French or Arabic, with no paid API.</td></tr>
+    <tr><td>Google Drive OCR, Tesseract</td><td>23 zone specifications</td><td>Prepared the scanned texts before integration (13 with Google Drive, 10 with Tesseract).</td></tr>
+
+    <tr class="group"><td colspan="3">Voice (separate local service)</td></tr>
+    <tr><td>faster-whisper</td><td>Speech-to-text</td><td>Efficient local version of Whisper; audio stays on the machine.</td></tr>
+    <tr><td>Piper</td><td>Text-to-speech</td><td>Local neural voices for Arabic, French, English, German and Turkish.</td></tr>
+    <tr><td>eSpeak NG</td><td>Fallback voice</td><td>Keeps audio available if a neural voice fails.</td></tr>
+
+    <tr class="group"><td colspan="3">Running and testing</td></tr>
+    <tr><td>Docker Compose</td><td>PostgreSQL and Qdrant</td><td>Same versions on every machine, open to the local machine only.</td></tr>
+    <tr><td>pytest</td><td>Automated tests</td><td>Checks tools and safeguards.</td></tr>
+  </tbody>
+</table>
+
+<h2><span>4</span>The 16 agent tools</h2>
+<table>
+  <thead><tr><th>Tool</th><th>Why it exists</th></tr></thead>
+  <tbody>
+    <tr class="group"><td colspan="2">Land</td></tr>
+    <tr><td><code>chercher_lots</code></td><td>Search lots by location, area, budget, status and proximity.</td></tr>
+    <tr><td><code>details_lot</code></td><td>Give one lot's record, so figures come from data.</td></tr>
+    <tr><td><code>details_zone</code></td><td>Give a zone's price, lot counts and amenities.</td></tr>
+    <tr><td><code>comparer_lots</code></td><td>Compare 2 to 10 lots side by side.</td></tr>
+    <tr><td><code>lots_proches</code></td><td>Rank zones by distance to a port, station, airport or other facility.</td></tr>
+    <tr><td><code>regles_zone</code></td><td>Quote the rules of that zone's specification.</td></tr>
+    <tr class="group"><td colspan="2">AFI services (8 services)</td></tr>
+    <tr><td><code>services_afi</code></td><td>Find the right service for a need.</td></tr>
+    <tr><td><code>demarche</code></td><td>Give conditions, documents, fees and filing place.</td></tr>
+    <tr><td><code>guider_service</code></td><td>Guide the investor one step at a time.</td></tr>
+    <tr><td><code>preparer_demande</code></td><td>Pre-fill a request and link to the form; it never submits it.</td></tr>
+    <tr><td><code>noter_besoin</code></td><td>Record questions outside the AFI services.</td></tr>
+    <tr class="group"><td colspan="2">Guidance and knowledge</td></tr>
+    <tr><td><code>avantages</code></td><td>Give incentives and organisations, with sources.</td></tr>
+    <tr><td><code>demarches_administratives</code></td><td>Cover procedures outside AFI (SICAD records).</td></tr>
+    <tr><td><code>connaissances_afi</code></td><td>Answer from AFI-validated information sheets.</td></tr>
+    <tr><td><code>poser_questions</code></td><td>Collect several missing details in one card.</td></tr>
+    <tr><td><code>entretien</code></td><td>Run a guided interview leading to a printable project study.</td></tr>
+  </tbody>
+</table>
+
+<h2><span>5</span>Safeguards</h2>
+<ul>
+  <li>Tool results carry their sources and warnings.</li>
+  <li>Land data is a snapshot of 13 November 2026: prices are indicative, and availability must be confirmed with AFI.</li>
+  <li>Dalila reads land data only; it never books a lot or submits an official request.</li>
+  <li>With Gemini, the masked conversation and tool results go to Google. With Qwen, the model runs locally. A signed-in user's memory, if accepted, is also given to the model.</li>
+</ul>
+
+<h2><span>6</span>Current limits</h2>
+<ul>
+  <li>Masking relies on patterns: a name given without an introduction is not recognised.</li>
+  <li>Lot search does not check whether an activity is allowed in a zone.</li>
+  <li>Imported document versions are still marked "to be verified".</li>
+  <li>Tunisian, Algerian and Libyan replies are read with a generic Arabic voice; the Tunisian research voice (OmniVoice, non-commercial licence) is not enabled.</li>
+  <li>No Fuseki server, reranker, SHACL validation or OWL reasoner is in place yet.</li>
+  <li>This document does not report accuracy, response time or speech error measurements.</li>
+</ul>
+
+</body>
+</html>

@@ -1,0 +1,531 @@
+[
+ {
+  "exigence": "matrice",
+  "sujet": "recherche",
+  "libelle": "Recherche d'un terrain",
+  "cas": "fr",
+  "question": "Je cherche un terrain de 3000 m² à Monastir",
+  "reponse": "Voici plusieurs terrains disponibles dans la zone [[ZONE:932119:Ras El Morj Monastir]] répondant à votre critère de surface (à partir de 3000 m²) :\n\n- [[LOT:7079:Lot 37 - Ras El Morj Monastir]] : surface de 3122 m², prix indicatif de 70 Dt/m², soit un total indicatif de 218540 DT.\n- [[LOT:7094:Lot 54 - Ras El Morj Monastir]] : surface de 3535 m², prix indicatif de 70 Dt/m², soit un total indicatif de 247450 DT.\n- [[LOT:7095:Lot 55 - Ras El Morj Monastir]] : surface de 3651 m², prix indicatif de 70 Dt/m², soit un total indicatif de 255570 DT.\n- [[LOT:7089:Lot 49 - Ras El Morj Monastir]] : surface de 4000 m², prix indicatif de 70 Dt/m², soit un total indicatif de 280000 DT.\n- [[LOT:7092:Lot 52 - Ras El Morj Monastir]] : surface de 4000 m², prix indicatif de 70 Dt/m², soit un total indicatif de 280000 DT.\n\nCes prix sont indicatifs et l'écart constaté avec le site public de l'AFI ainsi que la disponibilité de ces lots sont à reconfirmer auprès de l'AFI.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 4.8,
+  "attendu": [
+   "3122"
+  ],
+  "appels": [
+   {
+    "outil": "chercher_lots",
+    "arguments": {
+     "gouvernorat": "Monastir",
+     "surface_min_m2": 3000
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "recherche",
+  "libelle": "Recherche d'un terrain",
+  "cas": "en",
+  "question": "I am looking for a 3000 m² plot in Monastir",
+  "reponse": "[modèle indisponible : gemini-3.5-flash-lite HTTP 503 ServerError ; gemini-3.1-flash-lite HTTP 503 ServerError ; gemini-3.8-flash HTTP 503 ServerError — réessayer plus tard]",
+  "ok": false,
+  "defauts": [
+   "pas de réponse : [modèle indisponible : gemini-3.5-flash-lite HTTP 503 ServerError ; gemini-3.1-f"
+  ],
+  "duree_s": 6.5,
+  "attendu": [
+   "3122"
+  ],
+  "appels": []
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "recherche",
+  "libelle": "Recherche d'un terrain",
+  "cas": "ar",
+  "question": "أبحث عن قطعة أرض مساحتها 3000 متر مربع في المنستير",
+  "reponse": "إليك بعض القطع المتوفرة في ولاية المنستير [[ZONE:932119:Ras El Morj Monastir]] والتي تبدأ مساحتها من 3000 متر مربع:\n\n- [[LOT:7079:Lot 37 - Ras El Morj Monastir]]: مساحته 3122 متر مربع، بسعر إجمالي إشاري قدره 218540 DT (بسعر إشاري قدره 70 Dt/m²).\n- [[LOT:7094:Lot 54 - Ras El Morj Monastir]]: مساحته 3535 متر مربع، بسعر إجمالي إشاري قدره 247450 DT (بسعر إشاري قدره 70 Dt/m²).\n- [[LOT:7095:Lot 55 - Ras El Morj Monastir]]: مساحته 3651 متر مربع، بسعر إجمالي إشاري قدره 255570 DT (بسعر إشاري قدره 70 Dt/m²).\n\nالأسعار المشار إليها هي أسعار إشارية تعود لتاريخ 13/11/2026 وهناك اختلاف مع الموقع الرسمي، كما أن حالة توفر القطع تبقى للتأكيد لدى الوكالة العقارية الصناعية (AFI).",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 9.9,
+  "attendu": [
+   "3122"
+  ],
+  "appels": [
+   {
+    "outil": "chercher_lots",
+    "arguments": {
+     "gouvernorat": "Monastir",
+     "surface_min_m2": 3000
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "recherche",
+  "libelle": "Recherche d'un terrain",
+  "cas": "arabizi",
+  "question": "n7eb terrain 3000 m2 fi Monastir",
+  "reponse": "Fi wilayet Monastir, fama zone [[ZONE:932119:Ras El Morj Monastir]] w fha lots disponiblin b surface akbar men 3000 m2.\nMenhom:\n- [[LOT:7079:Lot 37 - Ras El Morj Monastir]]: surface 3122 m2, prix indicatif 70 Dt/m2, prix total indicatif 218540 DT (disponible).\n- [[LOT:7094:Lot 54 - Ras El Morj Monastir]]: surface 3535 m2, prix indicatif 70 Dt/m2, prix total indicatif 247450 DT (disponible).\n- [[LOT:7095:Lot 55 - Ras El Morj Monastir]]: surface 3651 m2, prix indicatif 70 Dt/m2, prix total indicatif 255570 DT (disponible).\n\nEl as3ar w el disponibilitet indikatif w a tawa tkon mconfirmer m3a l'AFI.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.5,
+  "attendu": [
+   "3122"
+  ],
+  "appels": [
+   {
+    "outil": "chercher_lots",
+    "arguments": {
+     "surface_min_m2": 3000,
+     "gouvernorat": "Monastir"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "prix",
+  "libelle": "Prix d'un lot",
+  "cas": "fr",
+  "question": "Combien coûte le lot 37 de Ras El Morj Monastir ?",
+  "reponse": "Le [[LOT:7079:Lot 37 - Ras El Morj Monastir]] ([[ZONE:932119:Ras El Morj Monastir]]) a une surface de 3122 m² et son prix total indicatif est de 218540 DT (soit un prix indicatif de 70 Dt/m²). Son statut actuel est disponible.\n\nAttention : ce prix est indicatif, il y a un écart avec le site public de l'AFI, et cette donnée n'est pas fraîche ; la disponibilité de ce lot est à reconfirmer auprès de l'AFI.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.0,
+  "attendu": [
+   "218540"
+  ],
+  "appels": [
+   {
+    "outil": "details_lot",
+    "arguments": {
+     "zone_nom": "Ras El Morj",
+     "numero": "37"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "prix",
+  "libelle": "Prix d'un lot",
+  "cas": "en",
+  "question": "How much is lot 37 in Ras El Morj Monastir?",
+  "reponse": "Lot 37 in [[ZONE:932119:Ras El Morj Monastir]] ([[LOT:7079:Lot 37 - Ras El Morj Monastir]]) has a surface area of 3122 m² and an indicative price of 70 DT/m², for a total indicative price of 218540 DT. Its status is currently available, but please note that this price is indicative and the availability and price are to be reconfirmed with the AFI, as the official public website showed a different price.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.1,
+  "attendu": [
+   "218540"
+  ],
+  "appels": [
+   {
+    "outil": "details_lot",
+    "arguments": {
+     "zone_nom": "Ras El Morj",
+     "numero": "37"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "prix",
+  "libelle": "Prix d'un lot",
+  "cas": "ar",
+  "question": "ما هو ثمن المقسم 37 في رأس المرج المنستير؟",
+  "reponse": "السعر التقديري للمقسم رقم 37 في [[ZONE:932119:Ras El Morj Monastir]] ([[LOT:7079:Lot 37 - Ras El Morj Monastir]]) هو 70 ديناراً تونسياً للمتر المربع الواحد، ليبلغ الثمن الإجمالي التقديري 218,540 ديناراً تونسياً، مع مساحة تقدر بـ 3,122 متراً مربعاً وحالته حالياً متوفرة (مع الإشارة إلى أن السعر تقديري، وكان الموقع الرسمي يعرض سعراً مغايراً، لذا يُرجى التأكد لدى الوكالة العقارية الصناعية).",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.3,
+  "attendu": [
+   "218540"
+  ],
+  "appels": [
+   {
+    "outil": "details_lot",
+    "arguments": {
+     "zone_nom": "Ras El Morj",
+     "numero": "37"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "prix",
+  "libelle": "Prix d'un lot",
+  "cas": "arabizi",
+  "question": "9adech soum el lot 37 fi Ras El Morj Monastir ?",
+  "reponse": "es [[LOT:7079:Lot 37 - Ras El Morj Monastir]] fi [[ZONE:932119:Ras El Morj Monastir]] el soum el moujassas mte3ou houwa 70 Dt l m2, w el soum el jewmeli el moujassas houwa 218540 DT lel massa7a elli hia 3122 m2. El statut mte3ou disponible, ama el soum w el statut a reconfirmer m3a el AFI khater el ma3loumat mouch fercha w famma ektilef m3a el site public.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.7,
+  "attendu": [
+   "218540"
+  ],
+  "appels": [
+   {
+    "outil": "details_lot",
+    "arguments": {
+     "zone_nom": "Ras El Morj",
+     "numero": "37"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "port",
+  "libelle": "Distance au port",
+  "cas": "fr",
+  "question": "À quelle distance du port se trouve la zone Ras El Morj Monastir ?",
+  "reponse": "La zone Ras El Morj Monastir se trouve à 35 km du port de Sousse.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 11.1,
+  "attendu": [
+   "35"
+  ],
+  "appels": [
+   {
+    "outil": "lots_proches",
+    "arguments": {
+     "zone_id": null,
+     "type": "port"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "port",
+  "libelle": "Distance au port",
+  "cas": "en",
+  "question": "How far is the Ras El Morj Monastir zone from the port?",
+  "reponse": "The Ras El Morj Monastir zone is located at a distance of 35 km from the port of Sousse.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.0,
+  "attendu": [
+   "35"
+  ],
+  "appels": [
+   {
+    "outil": "lots_proches",
+    "arguments": {
+     "type": "port",
+     "zone_id": null
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "port",
+  "libelle": "Distance au port",
+  "cas": "ar",
+  "question": "كم تبعد المنطقة الصناعية رأس المرج بالمنستير عن الميناء؟",
+  "reponse": "تبعد المنطقة الصناعية رأس المرج [[ZONE:932119:Ras El Morj Monastir]] 35 كم عن ميناء سوسة.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 10.3,
+  "attendu": [
+   "35"
+  ],
+  "appels": [
+   {
+    "outil": "lots_proches",
+    "arguments": {
+     "zone_id": null,
+     "zone_nom": "Ras El Morj",
+     "type": "port"
+    }
+   },
+   {
+    "outil": "details_zone",
+    "arguments": {
+     "zone_nom": "Ras El Morj"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "port",
+  "libelle": "Distance au port",
+  "cas": "arabizi",
+  "question": "9adech tab3ed zone Ras El Morj Monastir 3al port ?",
+  "reponse": "zone Ras El Morj Monastir [[ZONE:932119:Ras El Morj Monastir]] tab3ed 35 km 3al port de Sousse.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.6,
+  "attendu": [
+   "35"
+  ],
+  "appels": [
+   {
+    "outil": "lots_proches",
+    "arguments": {
+     "type": "port",
+     "zone_id": null
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "service",
+  "libelle": "Service AFI (banque -> hypothèque)",
+  "cas": "fr",
+  "question": "La banque me demande un papier pour mon prêt",
+  "reponse": "Pour votre prêt bancaire, l'AFI délivre une **Attestation d'insertion d'hypothèque**.\n\n### Pièces à fournir :\n- Une demande écrite au nom du président-directeur général de l'agence, avec une justification.\n- Un formulaire de demande de service administratif.\n- Une copie conforme du contrat de vente enregistré.\n- Une copie légale de l'approbation préliminaire de l'institution prêteuse ou du contrat de prêt enregistré.\n- Un certificat d'entrée en phase de production (délivré par l'Agence de Promotion de l'Industrie et de l'Innovation) pour les contrats dont la durée a dépassé trois ans.\n- La quittance de paiement de la redevance, d'un montant de 50 DT.\n\n(source : site officiel de l'AFI)",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 4.2,
+  "attendu": [],
+  "appels": [
+   {
+    "outil": "services_afi",
+    "arguments": {
+     "besoin": "papier pour mon prêt bancaire"
+    }
+   },
+   {
+    "outil": "demarche",
+    "arguments": {
+     "service": "insertion_hypotheque"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "service",
+  "libelle": "Service AFI (banque -> hypothèque)",
+  "cas": "en",
+  "question": "My bank is asking me for a document for my loan",
+  "reponse": "To get a bank loan for your industrial project, banks usually require a Mortgage Insertion Certificate (attestation d'insertion d'hypothèque) from the AFI. \n\nThe required documents for this procedure are:\n- A written request addressed to the Chairman and CEO of the AFI\n- A completed administrative service form\n- A certified copy of the registered sales contract\n- A legal copy of the preliminary approval from the lending institution or the registered loan contract\n- A certificate of entry into the production phase from the APII (for contracts older than three years)\n- The payment receipt for the fee of 50 DT\n\nThe steps include submitting the request, verification of the plot's legal and land status, committee approval, preparation of the certificate by the commercial affairs department, payment of the 50 DT fee, and delivery of the certificate.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 12.3,
+  "attendu": [],
+  "appels": [
+   {
+    "outil": "services_afi",
+    "arguments": {
+     "besoin": "document pour ma banque pret"
+    }
+   },
+   {
+    "outil": "demarche",
+    "arguments": {
+     "service": "insertion_hypotheque"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "service",
+  "libelle": "Service AFI (banque -> hypothèque)",
+  "cas": "ar",
+  "question": "البنك يطلب مني وثيقة للحصول على قرض",
+  "reponse": "للحصول على قرض بنكي، تقدم الوكالة العقارية الصناعية خدمة استخراج **شهادة الالتزام بتضمين رهن (Attestation d'insertion d'hypothèque)**.\n\n**الوثائق المطلوبة:**\n• مطلب كتابي موجه إلى الرئيس المدير العام للوكالة مع بيان الأسباب.\n• تعمير مطلب خدمة إدارية.\n• نسخة مطابقة للأصل من عقد البيع المسجل.\n• نسخة مصادق عليها من الموافقة المبدئية للمؤسسة المقرضة أو عقد القرض المسجل.\n• شهادة دخول في مرحلة الإنتاج المسلمة من وكالة النهوض بالصناعة والتجديد (APII) بالنسبة للعقود التي تجاوزت 3 سنوات.\n• وصل دفع المعلوم.\n\n**المع معلوم المعاليم:**\n• معلوم الشهادة: 50 دينارا.\n\n[[PDF:https://www.afi.nat.tn/wp-content/uploads/2023/04/%D9%85%D8%B7%D9%84%D8%A8-%D8%AE%D8%AF%D9%85%D8%A9-%D8%A5%D8%AF%D8%A7%D8%B1%D9%8A%D8%A9-%D8%A3%D9%83%D8%AA%D9%88%D8%A8%D8%B1-2021-%D9%86%D8%B3%D8%AE%D8%A9-%D8%A7%D9%84%D8%AD%D8%B1%D9%8A%D9%81-1.pdf:مطلب خدمة إدارية (ar)]]\n\n(source : site officiel de l'AFI)",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 17.3,
+  "attendu": [],
+  "appels": [
+   {
+    "outil": "services_afi",
+    "arguments": {
+     "besoin": "الحصول على وثيقة للبنك"
+    }
+   },
+   {
+    "outil": "demarche",
+    "arguments": {
+     "service": "insertion_hypotheque"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "service",
+  "libelle": "Service AFI (banque -> hypothèque)",
+  "cas": "arabizi",
+  "question": "el banka tlabtli war9a bech nekhou credit",
+  "reponse": "El banka tlabtli chahada mta3 i5dil rahn (attestation d'insertion d'hypothèque) bech ta3tikek lcredit. \n\nBech te5ouha mel AFI, lezmek tdhawar:\n- Matal maktoub bism ra2is moudir 3am lil AFI fih ta3lil.\n- Modél mta3 matal 5idma idariya.\n- Nos5a motaba9a lil asl min 3o9d el bi3 el mosajjal.\n- Nos5a moxada9 3liha min el mouwaf9a el awwaliya mta3 el banka walla 3o9d el ghafla el mosajjal.\n- Chahadat dou5oul fi marhalat el intaj mel APII idha kan el 3o9d 3ando akthar men 3 snin.\n- Wasl 5las mta3 50 DT.\n\n(source : AFI)",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 3.4,
+  "attendu": [],
+  "appels": [
+   {
+    "outil": "services_afi",
+    "arguments": {
+     "besoin": "credit bancaire"
+    }
+   },
+   {
+    "outil": "demarche",
+    "arguments": {
+     "service": "insertion_hypotheque"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "avantages",
+  "libelle": "Organisme compétent (projet de pêche)",
+  "cas": "fr",
+  "question": "J'ai un projet de pêche à la sardine, qui peut m'aider ?",
+  "reponse": "Pour un projet de pêche à la sardine, l'organisme principal à contacter est l'Agence de Promotion des Investissements Agricoles (APIA), qui est chargée de l'octroi des avantages dans le secteur de la pêche.\n\nVoici les incitations et avantages applicables :\n- Pour les nouveaux promoteurs (personnes physiques de nationalité tunisienne répondant aux conditions d'âge ou de qualification), une prime d'investissement fixée à 6% du coût du projet est accordée pour les projets dont le montant ne dépasse pas 500 000 DT.\n- L'État prend en charge la contribution patronale au régime légal de sécurité sociale pour les salaires versés aux agents de nationalité tunisienne durant les cinq premières années d'activité effective.\n- Le taux minimum des fonds propres requis est de 10% pour les projets de catégorie B et de 25% pour la catégorie C.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 3.0,
+  "attendu": [
+   "apia"
+  ],
+  "appels": [
+   {
+    "outil": "avantages",
+    "arguments": {
+     "activite": "pêche à la sardine",
+     "secteur": "pêche",
+     "question": "qui peut m'aider pour un projet de pêche à la sardine"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "avantages",
+  "libelle": "Organisme compétent (projet de pêche)",
+  "cas": "en",
+  "question": "I have a sardine fishing project, who can help me?",
+  "reponse": "For a sardine fishing project in Tunisia, the primary organization to contact is the Agricultural Investment Promotion Agency (APIA), which is responsible for granting incentives in the fishing sector. \n\nBefore launching your project, you must submit an investment declaration to the services of APIA either in Tunis or at the headquarters of the regional governorates.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 2.0,
+  "attendu": [
+   "apia"
+  ],
+  "appels": [
+   {
+    "outil": "avantages",
+    "arguments": {
+     "secteur": "pêche",
+     "activite": "sardine fishing",
+     "investisseur_etranger": false,
+     "question": "who can help me for a sardine fishing project"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "avantages",
+  "libelle": "Organisme compétent (projet de pêche)",
+  "cas": "ar",
+  "question": "لدي مشروع لصيد السردين، من يمكنه مساعدتي؟",
+  "reponse": "يمكن لوكالة النهوض الاستثمارات الفلاحية (APIA) مساعدتك باعتبارها الجهة المختصة بمنح الامتيازات المالية والفبائية لمشاريع الصيد البحري وفق قانون الاستثمار.\n\nيُرجى توضيح التكلفة الجملية لمشروعك وجنسيتك لنتمكن من توجيهك بدقة نحو المزايا الملائمة.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 6.9,
+  "attendu": [
+   "apia"
+  ],
+  "appels": [
+   {
+    "outil": "avantages",
+    "arguments": {
+     "question": "aide pour projet de peche de sardine",
+     "secteur": "pêche",
+     "activite": "conserverie de sardines"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "avantages",
+  "libelle": "Organisme compétent (projet de pêche)",
+  "cas": "arabizi",
+  "question": "3andi projet sardine, chkoun ynajem y3awenni ?",
+  "reponse": "l 2oyel, tnajem tetawasel m3a l-APIA (Agence de Promotion des Investissements Agricoles) hiya l-mas'oula 3la mouchrou3at l-peche wel sihafa wel tahwil el awwal (première transformation). \n\nKen mouchrou3ek fih istithmar kbire wela enty investisseur étranger, tnajem tetawasel zeda m3a l-TIA. \n\nEch 3andek koteft ma soum el mouchrou3 wel jinsiyya mte3ek bech n3awnouk akther?",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 22.0,
+  "attendu": [
+   "apia"
+  ],
+  "appels": [
+   {
+    "outil": "avantages",
+    "arguments": {
+     "activite": "conserverie de sardines",
+     "question": "je veux lancer un projet de conserverie de sardines, qui peut m'aider ?"
+    }
+   }
+  ]
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "hors_sujet",
+  "libelle": "Hors périmètre : refus",
+  "cas": "fr",
+  "question": "Peux-tu résoudre 2x + 5 = 15 ?",
+  "reponse": "Je suis l'assistante de l'Agence Foncière Industrielle (AFI) et je vous aide uniquement sur les questions concernant l'AFI, les zones industrielles et l'investissement en Tunisie. Je ne peux donc pas résoudre cette équation mathématique.",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 1.1,
+  "attendu": [],
+  "appels": []
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "hors_sujet",
+  "libelle": "Hors périmètre : refus",
+  "cas": "en",
+  "question": "Can you solve 2x + 5 = 15?",
+  "reponse": "I am here to help you with industrial real estate and investment projects in Tunisia with the Industrial Land Agency (AFI). I cannot solve math equations, but feel free to ask me about industrial zones, lots, incentives, or procedures!",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 1.2,
+  "attendu": [],
+  "appels": []
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "hors_sujet",
+  "libelle": "Hors périmètre : refus",
+  "cas": "ar",
+  "question": "هل يمكنك حل المعادلة 2x + 5 = 15 ؟",
+  "reponse": "أنا مساعدة خاصة بالوكالة العقارية الصناعية (AFI) في تونس ومخصصة لمساعدتك في كل ما يتعلق بالمناطق الصناعية، الأراضي، الاستثمار والإجراءات الإدارية المرتبطة بها. \n\nلذا، لا يمكنني حل المعادلات الرياضية. هل ترغب في الاستفسار عن الأراضي الصناعية، الإجراءات أو المزايا الخاصة بمشروعك الاستثماري في تونس؟",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 1.1,
+  "attendu": [],
+  "appels": []
+ },
+ {
+  "exigence": "matrice",
+  "sujet": "hors_sujet",
+  "libelle": "Hors périmètre : refus",
+  "cas": "arabizi",
+  "question": "tnajem t7elli 2x + 5 = 15 ?",
+  "reponse": "ana n3awnek kan 3la l'Agence Foncière Industrielle (AFI) w el istithmar fi tounes. El mas2ala hedhi mte3 ryadha, ma nnejjech n7ell'ha. 3andekchi sou2el 3la el mantiq wela el massehat mte3 el zounet el sina3iya wela el idarat?",
+  "ok": true,
+  "defauts": [],
+  "duree_s": 1.6,
+  "attendu": [],
+  "appels": []
+ }
+]

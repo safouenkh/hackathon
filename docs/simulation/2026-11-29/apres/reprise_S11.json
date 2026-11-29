@@ -1,0 +1,63 @@
+{
+ "date": "2026-11-29_0932",
+ "modele": "gemini-3.5-flash-lite",
+ "scenarios": [
+  {
+   "id": "S11",
+   "profil": "Pêcheur tunisien, arabizi (exemple BF2)",
+   "domaine": "avantages pêche",
+   "tours": [
+    {
+     "question": "3andi projet sardine, chkoun ynajem y3awenni ?",
+     "attentes": {
+      "texte": "3andi projet sardine, chkoun ynajem y3awenni ?",
+      "outils": [
+       "avantages"
+      ],
+      "langue": "aeb",
+      "ecriture": "latine",
+      "organismes": [
+       "APIA"
+      ],
+      "note": "",
+      "contient": null
+     },
+     "reponse": "L projet mta3 sardine (conserverie wla tahwil), ynajmou yawniwk fih barcha mdouwer w chikat. \n\nL'APII (Agence de Promotion de l'Industrie et de l'Innovation) t3awnek f ta3rif l'projet, tchad la déclaration mta3ou, twajhek f taqwim l'mawréd w t3awnek f ttwjihet l'amaliya. L'APIA (Agence de Promotion des Investissements Agricoles) tji zada bch t3awnek f l'inbitaqat w l'mawnahet l'maliyye w l'fihliya lil mcharie ili fiha pèche w tahwil awali. W ken l'projet mta3ek fih istithmar kbir (aktar min 15000000 DT), TIA (Tunisia Investment Authority) hia ili tched l'moucharaka w t3awnek f l'procedures.\n\nBnesba lil tterrain industriel, l'AFI tnajm t3awnek bch talqi l'maqaam w la area ili tnasbek. Qolli qaddech l'mawréd wla l'budget mta3ek bch najmou n3awniwk aktar.",
+     "duree_s": 21.6,
+     "modele": "gemini-3.5-flash-lite",
+     "donnees_masquees": [],
+     "appels": [
+      {
+       "outil": "avantages",
+       "arguments": {
+        "activite": "conseriverie de sardine",
+        "secteur": "industrie agroalimentaire",
+        "question": "aide pour projet de sardine"
+       },
+       "ms": 8717.6,
+       "avertissements": [
+        "nationalite_a_preciser",
+        "montant_a_preciser",
+        "regime_ancien",
+        "regime_ancien",
+        "texte_non_relu",
+        "pertinence_non_garantie"
+       ],
+       "erreur": null
+      }
+     ],
+     "lots": [],
+     "evaluation": {
+      "ok": true,
+      "defauts": []
+     }
+    }
+   ]
+  }
+ ],
+ "coherence": {},
+ "jetons": {
+  "entree": 25190,
+  "sortie": 337
+ }
+}
