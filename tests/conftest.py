@@ -1,4 +1,8 @@
+import os
 import uuid
+
+# Aucune chaîne d'apprentissage en arrière-plan pendant les tests (elle écrirait dans la base de développement).
+os.environ.setdefault("APPRENTISSAGE_AUTO", "false")
 
 import psycopg
 import pytest

@@ -25,6 +25,8 @@ def _admin():
 class FauxBanc:
     """Même interface que app.banc.gemini.Banc pour l'agent de la bulle."""
 
+    outils_suivants = None          # outils simulés des prochains tours (classe : aussi les Bancs à venir)
+
     def __init__(self):
         from google.genai import types
         self.types, self.historique, self.modele, self.modele_utilise = types, [], "faux-modele", None
@@ -38,8 +40,9 @@ class FauxBanc:
         from app.processing.confidentialite import masquer
         m = masquer(question)
         self.question_masquee, self.donnees_masquees = m.texte, m.types
-        self.dernier_tour = [{"outil": "chercher_lots", "arguments": {"gouvernorat": "Sousse", "surface_min_m2": 2000},
-                              "resultat": {"donnees": {}}}]
+        self.dernier_tour = self.outils_suivants or [
+            {"outil": "chercher_lots", "arguments": {"gouvernorat": "Sousse", "surface_min_m2": 2000},
+             "resultat": {"donnees": {}}}]
         self.historique.append(question)
         return self.reponse_suivante or f"Réponse à : {m.texte} [[CHOIX:Oui]]"
 

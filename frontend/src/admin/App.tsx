@@ -7,6 +7,7 @@ import { Icone } from './ui/Icone'
 import { Logo } from './ui/Logo'
 import { useTheme, type Theme } from './ui/theme'
 import { PageConversations, PagePromoteurs, PageVisiteurs } from './pages/Conversations'
+import { PageApprentissage } from './pages/Apprentissage'
 import { PageDocuments } from './pages/Documents'
 import { PageFormulaires } from './pages/Formulaires'
 import { PageJournal } from './pages/Journal'
@@ -24,6 +25,7 @@ const PAGES = [
   { chemin: '/conversations', nom: 'Conversations', icone: 'conversations', titre: 'Conversations' },
   { chemin: '/promoteurs', nom: 'Promoteurs', icone: 'promoteurs', titre: 'Promoteurs' },
   { chemin: '/visiteurs', nom: 'Visiteurs', icone: 'visiteurs', titre: 'Visiteurs' },
+  { chemin: '/apprentissage', nom: 'Apprentissage', icone: 'apprentissage', titre: 'Apprentissage' },
   { chemin: '/moteur', nom: 'Moteur IA', icone: 'moteur', titre: 'Moteur IA' },
   { chemin: '/journal', nom: 'Journal', icone: 'journal', titre: 'Journal' },
 ] as const
@@ -164,6 +166,7 @@ function Coquille({ compte, surDeconnexion }: { compte: Compte; surDeconnexion: 
             {page.chemin === '/conversations' && <PageConversations />}
             {page.chemin === '/promoteurs' && <PagePromoteurs />}
             {page.chemin === '/visiteurs' && <PageVisiteurs />}
+            {page.chemin === '/apprentissage' && <PageApprentissage />}
             {page.chemin === '/moteur' && <PageMoteur />}
             {page.chemin === '/journal' && <PageJournal />}
           </div>

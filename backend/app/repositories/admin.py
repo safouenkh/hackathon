@@ -961,8 +961,13 @@ def demande(c: Connection, compte: str, demande_id: int) -> dict | None:
 # ---------- bulle du site : conversations, promoteurs, visiteurs (migration 0015) ----------
 
 def conversations_admin(c: Connection, qui: str | None, promoteur_id: int | None, visiteur_id: int | None,
-                        q: str | None, limite: int, decalage: int) -> tuple[list[dict], int]:
+                        q: str | None, limite: int, decalage: int, avis: str | None = None) -> tuple[list[dict], int]:
     conditions, p = [], {"n": limite, "o": decalage}
+    if avis == "negatifs":
+        conditions.append("EXISTS (SELECT 1 FROM assistant.avis_reponses a WHERE a.conversation_id = cv.id AND a.valeur = -1)")
+    elif avis == "commentaires":
+        conditions.append("EXISTS (SELECT 1 FROM assistant.avis_reponses a WHERE a.conversation_id = cv.id "
+                          "AND a.commentaire IS NOT NULL)")
     if qui == "promoteurs":
         conditions.append("cv.promoteur_id IS NOT NULL")
     elif qui == "visiteurs":
@@ -983,7 +988,10 @@ def conversations_admin(c: Connection, qui: str | None, promoteur_id: int | None
     lignes = [dict(r) for r in c.execute(text(
         "SELECT cv.id, cv.titre, cv.langue, cv.cree_le, cv.mise_a_jour_le, cv.visiteur_id, cv.promoteur_id, "
         "pr.email AS promoteur_email, pr.nom_affiche AS promoteur_nom, "
-        "(SELECT count(*) FROM assistant.conversation_messages m WHERE m.conversation_id = cv.id) AS messages "
+        "(SELECT count(*) FROM assistant.conversation_messages m WHERE m.conversation_id = cv.id) AS messages, "
+        "(SELECT count(*) FILTER (WHERE a.valeur = 1) FROM assistant.avis_reponses a WHERE a.conversation_id = cv.id) AS avis_positifs, "
+        "(SELECT count(*) FILTER (WHERE a.valeur = -1) FROM assistant.avis_reponses a WHERE a.conversation_id = cv.id) AS avis_negatifs, "
+        "(SELECT count(a.commentaire) FROM assistant.avis_reponses a WHERE a.conversation_id = cv.id) AS commentaires "
         f"{base}{ou} ORDER BY cv.mise_a_jour_le DESC LIMIT :n OFFSET :o"), p).mappings()]
     return lignes, total
 
@@ -1021,8 +1029,11 @@ def conversation_admin(c: Connection, conversation_id: str) -> dict | None:
         return None
     d = dict(r)
     d["messages"] = [dict(m) for m in c.execute(text(
-        "SELECT id, role, texte, langue, donnees_masquees, outils, sources, a_confirmer, controle_ok, duree_ms, modele, "
-        "cree_le FROM assistant.conversation_messages WHERE conversation_id = CAST(:i AS uuid) ORDER BY id LIMIT 400"),
+        "SELECT m.id, m.role, m.texte, m.langue, m.donnees_masquees, m.outils, m.sources, m.a_confirmer, m.controle_ok, "
+        "m.duree_ms, m.modele, m.cree_le, a.valeur AS avis, a.raison AS avis_raison, a.commentaire AS avis_commentaire, "
+        "a.modifie_le AS avis_le FROM assistant.conversation_messages m "
+        "LEFT JOIN assistant.avis_reponses a ON a.message_id = m.id "
+        "WHERE m.conversation_id = CAST(:i AS uuid) ORDER BY m.id LIMIT 400"),
         {"i": conversation_id}).mappings()]
     d["profil"] = profil_du_besoin([m["outils"] for m in d["messages"] if m["role"] == "utilisateur"])
     # Faits : questions notées comme besoins non couverts (outil noter_besoin), sans modèle
@@ -1144,3 +1155,43 @@ def journal(c: Connection, limite: int, decalage: int) -> tuple[list[dict], int]
     lignes = c.execute(text("SELECT id, compte, action, objet, objet_id, avant, apres, le FROM assistant.journal_admin "
                             "ORDER BY le DESC, id DESC LIMIT :n OFFSET :o"), {"n": limite, "o": decalage}).mappings()
     return [dict(r) for r in lignes], total
+
+
+# ---------- apprentissage contrôlé (migration 0020) : supervision par l'agent AFI ----------
+
+def apprentissage_vue(c: Connection, statut: str | None, limite: int, decalage: int) -> dict:
+    cond, p = ("WHERE statut = :s", {"s": statut}) if statut else ("", {})
+    total = c.execute(text(f"SELECT count(*) FROM assistant.apprentissage_candidats {cond}"), p).scalar_one()
+    candidats = [dict(r) for r in c.execute(text(
+        "SELECT id, type, expression, cible, preuves, controles, statut, raison, qdrant_point, cree_le, decide_le, "
+        f"decide_par FROM assistant.apprentissage_candidats {cond} ORDER BY COALESCE(decide_le, cree_le) DESC, id DESC "
+        "LIMIT :n OFFSET :o"), p | {"n": limite, "o": decalage}).mappings()]
+    journal = [dict(r) for r in c.execute(text(
+        "SELECT j.id, j.candidat_id, j.action, j.raison, j.par, j.le, k.type, k.expression, k.cible "
+        "FROM assistant.apprentissage_journal j JOIN assistant.apprentissage_candidats k ON k.id = j.candidat_id "
+        "ORDER BY j.id DESC LIMIT 50")).mappings()]
+    comptes = {r[0]: r[1] for r in c.execute(text(
+        "SELECT statut, count(*) FROM assistant.apprentissage_candidats GROUP BY statut LIMIT 10"))}
+    parametres = [dict(r) for r in c.execute(text(
+        "SELECT cle, valeur, description, modifie_par, modifie_le FROM assistant.apprentissage_parametres "
+        "ORDER BY cle LIMIT 20")).mappings()]
+    avis = [dict(r) for r in c.execute(text(
+        "SELECT a.message_id, a.conversation_id, a.raison, a.commentaire, a.modifie_le, "
+        "(SELECT u.texte FROM assistant.conversation_messages u WHERE u.conversation_id = a.conversation_id "
+        " AND u.id < a.message_id AND u.role = 'utilisateur' ORDER BY u.id DESC LIMIT 1) AS question "
+        "FROM assistant.avis_reponses a WHERE a.valeur = -1 ORDER BY a.modifie_le DESC LIMIT 20")).mappings()]
+    signaux = {r[0]: r[1] for r in c.execute(text(
+        "SELECT type, count(*) FROM assistant.apprentissage_signaux WHERE cree_le > now() - interval '30 days' "
+        "GROUP BY type LIMIT 10"))}
+    return {"candidats": candidats, "total": total, "comptes": comptes, "journal": journal, "parametres": parametres,
+            "avis_negatifs": avis, "signaux_30j": signaux}
+
+
+def modifier_parametre_apprentissage(c: Connection, compte: str, cle: str, valeur: float) -> dict | None:
+    avant = c.execute(text("SELECT valeur FROM assistant.apprentissage_parametres WHERE cle = :k"), {"k": cle}).scalar()
+    if avant is None:
+        return None
+    c.execute(text("UPDATE assistant.apprentissage_parametres SET valeur = :v, modifie_par = :p, modifie_le = now() "
+                   "WHERE cle = :k"), {"v": valeur, "p": compte, "k": cle})
+    journaliser(c, compte, "modifier", "parametre_apprentissage", cle, {"valeur": float(avant)}, {"valeur": valeur})
+    return {"cle": cle, "valeur": valeur}

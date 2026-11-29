@@ -1,5 +1,9 @@
 /** Icônes au trait (24 × 24, trait 1,75, extrémités arrondies), dessinées pour cette page. */
 const TRACES: Record<string, string> = {
+  pouce: 'M7 10.5v9H4.5v-9zM7 10.5l4-7c1.4 0 2.3 1.2 2 2.5l-.8 3.5h5.3a2 2 0 0 1 2 2.3l-1.2 6.5a2 2 0 0 1-2 1.7H7',
+  pouce_bas: 'M7 13.5v-9H4.5v9zM7 13.5l4 7c1.4 0 2.3-1.2 2-2.5l-.8-3.5h5.3a2 2 0 0 0 2-2.3l-1.2-6.5a2 2 0 0 0-2-1.7H7',
+  commentaire: 'M4.5 5.5h15v10h-9l-4 3.5v-3.5h-2z',
+  apprentissage: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
   tableau: 'M4 13.5h6.5V20H4zM13.5 4H20v6.5h-6.5zM4 4h6.5v6.5H4zM13.5 13.5H20V20h-6.5z',
   documents: 'M7 3.5h7l4.5 4.5v12a.5.5 0 0 1-.5.5H7a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5zM14 3.5V8h4.5M9.5 12.5h5M9.5 16h5',
   categories: 'M4 6.5 12 3l8 3.5-8 3.5zM4 11.5l8 3.5 8-3.5M4 16.5 12 20l8-3.5',

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, messageErreur } from '../api'
 import { naviguer, useChemin } from '../routeur'
-import { Badge, Bouton, Chargement, dateHeure, Interrupteur, nombre, useRessource, useToast, Vide } from '../ui/composants'
+import { Badge, Bouton, Chargement, dateHeure, Interrupteur, nombre, Segmente, useRessource, useToast, Vide } from '../ui/composants'
 import { Icone } from '../ui/Icone'
 
 /* ---------- types ---------- */
@@ -9,12 +9,13 @@ import { Icone } from '../ui/Icone'
 interface ConvLigne {
   id: string; titre: string | null; langue: string | null; cree_le: string; mise_a_jour_le: string
   visiteur_id: number | null; promoteur_id: number | null; promoteur_email: string | null; promoteur_nom: string | null
-  messages: number
+  messages: number; avis_positifs?: number; avis_negatifs?: number; commentaires?: number
 }
 interface Message {
   id: number; role: 'utilisateur' | 'dalila'; texte: string; langue: string | null; donnees_masquees: string[]
   outils: { outil: string; arguments: Record<string, unknown> }[]; sources: { titre?: string; url?: string; date?: string }[]
   a_confirmer: { texte: string; note: string }[]; controle_ok: boolean | null; duree_ms: number | null; modele: string | null; cree_le: string
+  avis?: 1 | -1 | null; avis_raison?: string | null; avis_commentaire?: string | null
 }
 interface FicheIA {
   resume: string; besoin: string; secteur: string; stade: string; sentiment: string
@@ -54,6 +55,7 @@ const OUTILS_NOMS: Record<string, string> = {
   demarches_administratives: 'Démarches SICAD', connaissances_afi: 'Fiches AFI', noter_besoin: 'Besoin non couvert',
   poser_questions: 'Carte de questions', entretien: 'Entretien guidé',
 }
+const RAISONS_AVIS: Record<string, string> = { pas_compris: 'pas compris', information_fausse: 'information fausse', incomplete: 'incomplète', autre: 'autre' }
 const STADES: Record<string, string> = { idee: 'Idée', etude: 'Étude', financement: 'Financement trouvé', pret: 'Prêt à démarrer', extension: 'Extension', inconnu: 'Inconnu' }
 const SENTIMENTS: Record<string, string> = { satisfait: 'Satisfait', neutre: 'Neutre', hesitant: 'Hésitant', mecontent: 'Mécontent', inconnu: 'Inconnu' }
 const LANGUES: Record<string, string> = { fr: 'Français', ar: 'Arabe', aeb: 'Tunisien', en: 'Anglais', de: 'Allemand', tr: 'Turc', arq: 'Algérien', ayl: 'Libyen' }
@@ -84,12 +86,14 @@ function ListeConversations() {
   const { params } = useChemin()
   const promoteur = params.get('promoteur'), visiteur = params.get('visiteur')
   const [qui, setQui] = useState<'tous' | 'promoteurs' | 'visiteurs'>('tous')
+  const [avis, setAvis] = useState<'' | 'negatifs' | 'commentaires'>('')
   const [q, setQ] = useState('')
   const [terme, setTerme] = useState('')
   const [page, setPage] = useState(1)
   useEffect(() => { const t = setTimeout(() => setTerme(q), 250); return () => clearTimeout(t) }, [q])
   const req = new URLSearchParams({ page: String(page), par_page: '25', qui })
   if (terme.trim()) req.set('q', terme.trim())
+  if (avis) req.set('avis', avis)
   if (promoteur) req.set('promoteur', promoteur)
   if (visiteur) req.set('visiteur', visiteur)
   const liste = useRessource(() => api.get<{ conversations: ConvLigne[]; total: number; page: number; par_page: number; conservation_visiteurs_jours: number }>(
@@ -120,6 +124,9 @@ function ListeConversations() {
             <input type="search" placeholder="Mot du message, titre, e-mail" aria-label="Rechercher une conversation" value={q}
               onChange={(e) => { setQ(e.target.value); setPage(1) }} />
           </form>
+          <Segmente libelle="Avis" valeur={avis} surChange={(v) => { setAvis(v); setPage(1) }} options={[
+            { valeur: '', libelle: 'Tous les avis' }, { valeur: 'negatifs', libelle: 'Avis négatif', icone: 'pouce_bas' },
+            { valeur: 'commentaires', libelle: 'Avec commentaire', icone: 'commentaire' }]} />
         </div>
         {liste.charge && !d ? <Chargement lignes={6} /> : liste.erreur ? (
           <Vide icone="alerte" titre="Conversations indisponibles">{messageErreur(liste.erreur)}</Vide>
@@ -128,7 +135,7 @@ function ListeConversations() {
         ) : (
           <div className="tableau-conteneur" aria-busy={liste.charge}>
             <table className="tableau">
-              <thead><tr><th>Conversation</th><th>Qui</th><th>Langue</th><th className="num">Messages</th><th>Dernier message</th></tr></thead>
+              <thead><tr><th>Conversation</th><th>Qui</th><th>Langue</th><th className="num">Messages</th><th>Avis</th><th>Dernier message</th></tr></thead>
               <tbody>
                 {d?.conversations.map((x) => (
                   <tr key={x.id} className="cliquable" tabIndex={0} onClick={() => naviguer('/conversations', { id: x.id })}
@@ -137,6 +144,12 @@ function ListeConversations() {
                     <td>{x.promoteur_id ? <Badge ton="info" long>{x.promoteur_nom ?? x.promoteur_email}</Badge> : <Badge>Visiteur n° {x.visiteur_id}</Badge>}</td>
                     <td className="petit">{x.langue ? LANGUES[x.langue] ?? x.langue : '—'}</td>
                     <td className="num">{nombre(x.messages)}</td>
+                    <td className="petit">{(x.avis_positifs || x.avis_negatifs || x.commentaires) ? (
+                      <span className="avis-ligne" aria-label={`${x.avis_positifs} utile, ${x.avis_negatifs} pas utile, ${x.commentaires} commentaire(s)`}>
+                        {!!x.avis_positifs && <><Icone nom="pouce" taille={15} className="pos" />{x.avis_positifs}</>}
+                        {!!x.avis_negatifs && <><Icone nom="pouce_bas" taille={15} className="neg" />{x.avis_negatifs}</>}
+                        {!!x.commentaires && <><Icone nom="commentaire" taille={15} />{x.commentaires}</>}
+                      </span>) : '—'}</td>
                     <td className="petit">{dateHeure(x.mise_a_jour_le)}</td>
                   </tr>
                 ))}
@@ -312,9 +325,12 @@ function Bulle({ m, libelles, details }: { m: Message; libelles: Record<string, 
           <span title={dateHeure(m.cree_le)}>{heure}</span>
           {m.donnees_masquees.length > 0 && <Badge ton="attention" icone="alerte">Données retirées : {m.donnees_masquees.join(', ')}</Badge>}
           {m.controle_ok === false && <Badge ton="erreur" icone="alerte">Contrôle des chiffres : écart</Badge>}
+          {dalila && m.avis && <span className={`fil-avis ${m.avis === 1 ? 'positif' : 'negatif'}`}>
+            <Icone nom={m.avis === 1 ? 'pouce' : 'pouce_bas'} taille={14} />{m.avis === 1 ? 'Utile' : `Pas utile${m.avis_raison ? ` · ${RAISONS_AVIS[m.avis_raison] ?? m.avis_raison}` : ''}`}</span>}
           {details && dalila && <span>{[m.modele, m.duree_ms ? `${(m.duree_ms / 1000).toFixed(1)} s` : null,
             m.outils.length ? `Outils : ${m.outils.map((o) => OUTILS_NOMS[o.outil] ?? o.outil).join(', ')}` : 'Aucun outil'].filter(Boolean).join(' · ')}</span>}
         </div>
+        {dalila && m.avis_commentaire && <p className="fil-commentaire" dir="auto"><Icone nom="commentaire" taille={14} /> {m.avis_commentaire}</p>}
         {details && m.sources.length > 0 && <p className="fil-sources">Sources : {m.sources.map((x, i) => {
           const sur = x.url ? lienSur(x.url) : null
           return <span key={i}>{i > 0 && ' · '}{sur ? <a href={sur} target="_blank" rel="noopener noreferrer">{x.titre ?? x.url}</a> : x.titre}</span>

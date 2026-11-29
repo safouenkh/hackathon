@@ -1,0 +1,37 @@
+{
+  "description": "Règles de l'apprentissage contrôlé (migration 0020, décisions du 29/11). Données lues par backend/app/apprentissage ; écrites par l'équipe, pas par l'AFI. Les seuils (conversations, personnes, période, alerte) sont en base (assistant.apprentissage_parametres) et se modifient dans l'admin.",
+  "groupement_similarite_min": 0.85,
+  "connaissance_similarite_min": 0.67,
+  "connaissance_similarite_mesure": "Mesuré le 29/11 sur l'index réel (cosinus BGE-M3, documents d'avantages et connaissances_afi) : sans rapport 0,354 (football), 0,504 (météo), 0,617 (piscine -> tarifs d'eau TIA), 0,635 (« l'AFI finance-t-elle le bâtiment ? » -> présentation générale de l'AFI) ; pertinents 0,645 (primes jeune promoteur -> APIA), 0,678 (attestation de situation foncière -> fiche AFI), 0,693 (pépinière -> APII), 0,708 (prêt foncier -> APIA). 0,67 écarte tous les faux mesurés ; un vrai cas perdu reste un besoin non couvert pour l'agent. Un mot significatif commun est exigé en plus.",
+  "synonyme_mots_max": 6,
+  "synonyme_caracteres": [3, 60],
+  "mots_vides": [
+    "le", "la", "les", "un", "une", "des", "de", "du", "d", "l", "et", "ou", "a", "au", "aux", "en", "pour", "par",
+    "sur", "avec", "dans", "je", "j", "tu", "il", "elle", "nous", "vous", "mon", "ma", "mes", "votre", "vos", "ce",
+    "cette", "est", "suis", "veux", "voudrais", "besoin", "comment", "quoi", "quel", "quelle", "faire", "avoir",
+    "the", "a", "an", "of", "for", "to", "in", "on", "and", "or", "i", "my", "need", "want", "how", "what", "is",
+    "ena", "nheb", "n7eb", "bech", "fi", "f", "w", "mta3", "mte3", "chnowa", "chnouwa", "kifech", "3andi", "aandi",
+    "في", "من", "على", "و", "أنا", "انا", "نحب", "اريد", "أريد", "كيف", "ماذا", "عندي"
+  ],
+  "mots_interdits": [
+    "prix", "tarif", "cout", "dinar", "dinars", "dt", "disponible", "disponibilite", "libre", "vendu", "statut",
+    "loi", "decret", "article", "juridique", "amende", "price", "cost", "available", "availability", "law",
+    "soum", "flous", "سعر", "ثمن", "متوفر", "متاح", "قانون", "فصل", "مرسوم"
+  ],
+  "non_regression": {
+    "description": "Phrases rejouées avant de publier un synonyme : le résultat doit rester le même avec et sans le synonyme (seule l'expression apprise change de résultat). Reprises des tests tests/test_outils_services.py.",
+    "services": [
+      "La banque me demande un papier pour mon prêt", "I need a document for my bank loan", "البنك طلب مني وثيقة للقرض",
+      "n7eb nechri terrain f Sfax", "je veux participer à une enchère", "il me faut une copie conforme de mon contrat",
+      "ma société de leasing veut vendre le lot", "comment obtenir la mainlevée",
+      "nheb na3mel raf3 yed 3la lot mta3i, chnouwa lazemni?", "7adhrelli talab mta3 raf3 yed lel lot 7079", "rafg yed",
+      "el banka t7eb wara9a bech t3tini el 9ardh", "wa9tech el mazad el jeya", "kteb tawdhihi", "ijar maleya",
+      "nheb nabni dar fi tounes", "nechra", "mon voisin fait du bruit", "Comment acquérir un lot auprès de l'AFI ?",
+      "il me faut une copie conforme et la mainlevée"
+    ],
+    "secteurs": [
+      "3andi projet sardine", "عندي مشروع سردين", "pêche côtière", "première transformation de produits agricoles",
+      "développement de logiciels", "élevage ovin", "usine textile", "xyz", "huile d'olive", "usine de pâtes"
+    ]
+  }
+}

@@ -105,8 +105,10 @@ def conversation(c: Connection, conversation_id: str, promoteur_id: int | None, 
 
 def messages(c: Connection, conversation_id: str, limite: int = 200) -> list[dict]:
     return [dict(r) for r in c.execute(text(
-        "SELECT id, role, texte, langue, donnees_masquees, sources, a_confirmer, cree_le "
-        "FROM assistant.conversation_messages WHERE conversation_id = CAST(:i AS uuid) ORDER BY id LIMIT :n"),
+        "SELECT m.id, m.role, m.texte, m.langue, m.donnees_masquees, m.sources, m.a_confirmer, m.cree_le, "
+        "a.valeur AS avis, a.raison AS avis_raison, a.commentaire AS avis_commentaire "
+        "FROM assistant.conversation_messages m LEFT JOIN assistant.avis_reponses a ON a.message_id = m.id "
+        "WHERE m.conversation_id = CAST(:i AS uuid) ORDER BY m.id LIMIT :n"),
         {"i": conversation_id, "n": limite}).mappings()]
 
 
@@ -115,23 +117,69 @@ def creer_conversation(c: Connection, promoteur_id: int | None, visiteur_id: int
                               "RETURNING id"), {"p": promoteur_id, "v": visiteur_id}).scalar_one())
 
 
-def ajouter_echange(c: Connection, conversation_id: str, question: dict[str, Any], reponse: dict[str, Any]) -> None:
-    """La question (déjà masquée) et la réponse de Dalila, dans la même transaction."""
+def ajouter_echange(c: Connection, conversation_id: str, question: dict[str, Any], reponse: dict[str, Any]) -> tuple[int, int]:
+    """La question (déjà masquée) et la réponse de Dalila, dans la même transaction ; leurs identifiants."""
+    ids = []
     for m in (question, reponse):
-        c.execute(text(
+        ids.append(c.execute(text(
             "INSERT INTO assistant.conversation_messages (conversation_id, role, texte, langue, donnees_masquees, "
             "outils, sources, a_confirmer, controle_ok, duree_ms, modele) VALUES (CAST(:i AS uuid), :r, :t, :l, "
-            "CAST(:dm AS text[]), CAST(:o AS jsonb), CAST(:s AS jsonb), CAST(:a AS jsonb), :ok, :d, :mo)"),
+            "CAST(:dm AS text[]), CAST(:o AS jsonb), CAST(:s AS jsonb), CAST(:a AS jsonb), :ok, :d, :mo) RETURNING id"),
             {"i": conversation_id, "r": m["role"], "t": m["texte"][:20000], "l": m.get("langue"),
              "dm": list(m.get("donnees_masquees") or []),
              "o": json.dumps(m.get("outils") or [], ensure_ascii=False, default=str),
              "s": json.dumps(m.get("sources") or [], ensure_ascii=False, default=str),
              "a": json.dumps(m.get("a_confirmer") or [], ensure_ascii=False, default=str),
-             "ok": m.get("controle_ok"), "d": m.get("duree_ms"), "mo": m.get("modele")})
+             "ok": m.get("controle_ok"), "d": m.get("duree_ms"), "mo": m.get("modele")}).scalar_one())
     c.execute(text("UPDATE assistant.conversations SET mise_a_jour_le = now(), "
                    "titre = COALESCE(titre, left(:t, :n)), langue = COALESCE(:l, langue) WHERE id = CAST(:i AS uuid)"),
               {"i": conversation_id, "t": " ".join(question["texte"].split()), "n": TITRE_MAX,
                "l": question.get("langue")})
+    return ids[0], ids[1]
+
+
+# ---------- avis et signaux d'apprentissage (migrations 0019, 0020) ----------
+
+def personne(promoteur_id: int | None, visiteur_id: int | None) -> str:
+    """Clé de la personne pour compter les personnes distinctes (« p:12 » ou « v:34 »)."""
+    return f"p:{promoteur_id}" if promoteur_id is not None else f"v:{visiteur_id}"
+
+
+def ajouter_signaux(c: Connection, conversation_id: str, message_id: int, qui: str, signaux: list[dict]) -> None:
+    for s in signaux[:10]:
+        c.execute(text(
+            "INSERT INTO assistant.apprentissage_signaux (message_id, conversation_id, personne, type, expression, detail) "
+            "VALUES (:m, CAST(:i AS uuid), :p, :t, :e, CAST(:d AS jsonb))"),
+            {"m": message_id, "i": conversation_id, "p": qui, "t": s["type"], "e": s["expression"],
+             "d": json.dumps(s.get("detail") or {}, ensure_ascii=False)})
+
+
+def question_avant(c: Connection, conversation_id: str, message_id: int) -> str | None:
+    """Message de l'investisseur juste avant une réponse de Dalila (ce qu'il avait demandé)."""
+    return c.execute(text(
+        "SELECT texte FROM assistant.conversation_messages WHERE conversation_id = CAST(:i AS uuid) AND id < :m "
+        "AND role = 'utilisateur' ORDER BY id DESC LIMIT 1"), {"i": conversation_id, "m": message_id}).scalar()
+
+
+def est_reponse(c: Connection, conversation_id: str, message_id: int) -> bool:
+    return c.execute(text("SELECT 1 FROM assistant.conversation_messages WHERE id = :m AND role = 'dalila' "
+                          "AND conversation_id = CAST(:i AS uuid) LIMIT 1"), {"m": message_id, "i": conversation_id}).first() is not None
+
+
+def donner_avis(c: Connection, conversation_id: str, message_id: int, valeur: int, raison: str | None,
+                commentaire: str | None, masquees: list[str]) -> None:
+    """Un avis par réponse : créé ou remplacé (la base refuse un message qui n'est pas une réponse de Dalila)."""
+    c.execute(text(
+        "INSERT INTO assistant.avis_reponses (message_id, conversation_id, valeur, raison, commentaire, donnees_masquees) "
+        "VALUES (:m, CAST(:i AS uuid), :v, :r, :co, CAST(:dm AS text[])) ON CONFLICT (message_id) DO UPDATE SET "
+        "valeur = EXCLUDED.valeur, raison = EXCLUDED.raison, commentaire = EXCLUDED.commentaire, "
+        "donnees_masquees = EXCLUDED.donnees_masquees, modifie_le = now()"),
+        {"m": message_id, "i": conversation_id, "v": valeur, "r": raison, "co": commentaire, "dm": masquees})
+
+
+def retirer_avis(c: Connection, conversation_id: str, message_id: int) -> int:
+    return c.execute(text("DELETE FROM assistant.avis_reponses WHERE message_id = :m AND conversation_id = CAST(:i AS uuid)"),
+                     {"m": message_id, "i": conversation_id}).rowcount
 
 
 def supprimer_conversation(c: Connection, conversation_id: str, promoteur_id: int | None,

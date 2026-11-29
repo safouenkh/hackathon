@@ -654,3 +654,18 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--r-s); background: var(
 .fil-reponses dt { font-size: .78rem; opacity: .75; }
 .fil-reponses dd { margin: 0; font-weight: 600; }
 @media (max-width: 640px) { .fil-message { max-width: 100%; } }
+
+/* ---------- Apprentissage et avis (migrations 0019, 0020) ---------- */
+.liste-simple { margin: 8px 0 0; padding-inline-start: 1.2rem; display: grid; gap: 4px; }
+.controles { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; font-size: .9rem; }
+.controles li { display: flex; gap: 8px; align-items: baseline; }
+.controles li.ok svg { color: var(--ok); } .controles li.ko svg { color: var(--erreur); }
+.liste-avis { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+.liste-avis li { border-bottom: 1px solid var(--trait); padding-bottom: 10px; }
+.commentaire-avis { margin: 4px 0 0; font-size: .9rem; color: var(--texte-2); display: flex; gap: 6px; align-items: baseline; }
+.avis-ligne { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.avis-ligne .pos { color: var(--ok); } .avis-ligne .neg { color: var(--erreur); }
+.fil-avis { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; border-radius: var(--r-pilule); font-size: .78rem; font-weight: 600; }
+.fil-avis.positif { background: var(--ok-fond); color: var(--ok); }
+.fil-avis.negatif { background: var(--erreur-fond); color: var(--erreur); }
+.fil-commentaire { margin: 6px 4px 0; padding: 8px 12px; border-radius: var(--r-s); background: var(--erreur-fond); color: var(--texte); font-size: .88rem; max-width: 520px; }

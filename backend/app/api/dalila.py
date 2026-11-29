@@ -17,7 +17,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
@@ -67,15 +67,33 @@ class Message(BaseModel):
     message: str = Field(min_length=1, max_length=500)          # F01 : 500 caractères au plus
 
 
+class Avis(BaseModel):
+    """Avis sur une réponse (migration 0019) : utile (1) ou pas utile (-1), raison et commentaire facultatifs."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    valeur: Literal[1, -1]
+    raison: Literal["pas_compris", "information_fausse", "incomplete", "autre"] | None = None
+    commentaire: str | None = Field(default=None, max_length=300)
+
+
+def _relancer_apprentissage() -> None:
+    """Chaîne d'apprentissage en arrière-plan, au plus une fois par période (jamais bloquante pour la bulle)."""
+    try:
+        from app.apprentissage import chaine
+        chaine.lancer_si_du()
+    except Exception as exc:                 # l'apprentissage ne doit jamais casser une réponse
+        log.warning("apprentissage : relance impossible (%s)", type(exc).__name__)
+
+
 # ---------- application ----------
 
 def creer_app(origines: list[str]) -> FastAPI:
     s = get_settings()
     limite_messages = securite.LimiteTentatives(maximum=s.bulle_messages_max, fenetre_s=s.bulle_fenetre_minutes * 60)
     limite_connexion = securite.LimiteTentatives()
+    limite_avis = securite.LimiteTentatives(maximum=60, fenetre_s=3600)     # avis par personne et par heure
     sous = FastAPI(title="Dalila — bulle du site", docs_url=None, redoc_url=None, openapi_url=None)
     sous.add_middleware(CORSMiddleware, allow_origins=origines, allow_credentials=True,
-                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Content-Type", "X-Dalila"],
+                        allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "X-Dalila"],
                         max_age=600)
     sous.state.limite_messages, sous.state.limite_connexion = limite_messages, limite_connexion
 
@@ -256,15 +274,72 @@ def creer_app(origines: list[str]) -> FastAPI:
         if tour.technique:
             code = "delai_depasse" if tour.reponse.startswith("[arrêt") else "modele_indisponible"
             raise HTTPException(status_code=503, detail={"code": code})
-        ecrire(lambda c: repo.ajouter_echange(c, cid, {
-            "role": "utilisateur", "texte": tour.question_masquee, "langue": tour.langue,
-            "donnees_masquees": tour.donnees_masquees, "outils": agent.resume_appels(tour.appels)}, {
-            "role": "dalila", "texte": tour.reponse, "langue": tour.langue, "sources": tour.sources,
-            "a_confirmer": tour.a_confirmer, "controle_ok": tour.controle_ok, "duree_ms": tour.duree_ms,
-            "modele": tour.modele}))
-        return {"reponse": tour.reponse, "sources": tour.sources, "a_confirmer": tour.a_confirmer,
+        from app.apprentissage.signaux import signaux_du_tour
+
+        def enregistrer(c):
+            _q, rid = repo.ajouter_echange(c, cid, {
+                "role": "utilisateur", "texte": tour.question_masquee, "langue": tour.langue,
+                "donnees_masquees": tour.donnees_masquees, "outils": agent.resume_appels(tour.appels)}, {
+                "role": "dalila", "texte": tour.reponse, "langue": tour.langue, "sources": tour.sources,
+                "a_confirmer": tour.a_confirmer, "controle_ok": tour.controle_ok, "duree_ms": tour.duree_ms,
+                "modele": tour.modele})
+            # Signaux d'apprentissage du tour (migration 0020) : comptés plus tard, n'apprennent rien seuls.
+            repo.ajouter_signaux(c, cid, rid, repo.personne(q.promoteur_id, q.visiteur_id), signaux_du_tour(tour.appels))
+            return rid
+        rid = ecrire(enregistrer)
+        _relancer_apprentissage()
+        return {"reponse": tour.reponse, "message_id": rid, "sources": tour.sources, "a_confirmer": tour.a_confirmer,
                 "donnees_masquees": list(tour.donnees_masquees), "duree_s": round(tour.duree_ms / 1000, 1),
                 "conversation": {"id": cid, "titre": conv["titre"] or " ".join(tour.question_masquee.split())[:120]}}
+
+    # ---------- avis sur une réponse (migration 0019, cas d'utilisation 8) ----------
+
+    def avis_cible(cid: str, mid: int, response: Response, dalila_session, dalila_visiteur):
+        if not re.match(_UUID, cid) or not 1 <= mid <= 2**62:
+            raise HTTPException(status_code=404, detail={"code": "message_introuvable"})
+        q = qui(response, False, dalila_session, dalila_visiteur)
+        cle = f"promoteur:{q.promoteur_id}" if q.promoteur else f"visiteur:{q.visiteur_id}"
+        if limite_avis.bloque(cle):
+            raise HTTPException(status_code=429, detail={"code": "trop_d_avis"})
+        limite_avis.echec(cle)
+        charger(cid, q)                                  # 404 si la conversation n'est pas à cette personne
+        return q
+
+    @sous.put("/conversations/{cid}/messages/{mid}/avis")
+    def donner_avis(cid: str, mid: int, corps: Avis, response: Response,
+                    dalila_session: Annotated[str | None, Cookie()] = None,
+                    dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        """Pouce levé ou baissé, raison et commentaire facultatifs (données personnelles retirées du commentaire).
+        Un avis négatif devient un signal d'apprentissage ; il ne change rien à lui seul."""
+        from app.apprentissage.signaux import propre
+        from app.processing.confidentialite import masquer
+        q = avis_cible(cid, mid, response, dalila_session, dalila_visiteur)
+        m = masquer(corps.commentaire) if corps.commentaire else None
+        commentaire = " ".join(m.texte.split())[:300] if m and m.texte.strip() else None
+        raison = corps.raison if corps.valeur == -1 else None
+
+        def ecrire_avis(c):
+            if not repo.est_reponse(c, cid, mid):
+                raise HTTPException(status_code=404, detail={"code": "message_introuvable"})
+            repo.donner_avis(c, cid, mid, corps.valeur, raison, commentaire, list(m.types) if m else [])
+            if corps.valeur == -1:
+                question = propre(repo.question_avant(c, cid, mid))
+                if question:
+                    repo.ajouter_signaux(c, cid, mid, repo.personne(q.promoteur_id, q.visiteur_id), [{
+                        "type": "avis_negatif", "expression": question,
+                        "detail": {k: v for k, v in {"raison": raison, "commentaire": bool(commentaire)}.items() if v}}])
+        ecrire(ecrire_avis)
+        _relancer_apprentissage()
+        return {"valeur": corps.valeur, "raison": raison, "commentaire": commentaire,
+                "donnees_masquees": list(m.types) if m else []}
+
+    @sous.delete("/conversations/{cid}/messages/{mid}/avis")
+    def retirer_avis(cid: str, mid: int, response: Response,
+                     dalila_session: Annotated[str | None, Cookie()] = None,
+                     dalila_visiteur: Annotated[str | None, Cookie()] = None) -> dict:
+        avis_cible(cid, mid, response, dalila_session, dalila_visiteur)
+        ecrire(lambda c: repo.retirer_avis(c, cid, mid))
+        return {"ok": True}
 
     # ---------- formulaires déposés par un promoteur connecté (migration 0016) ----------
 

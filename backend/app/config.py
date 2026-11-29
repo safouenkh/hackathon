@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     ollama_num_ctx: int = 32768           # consignes + 14 outils ≈ 30 000 caractères ; Ollama coupe au-delà
     ollama_reflexion: bool = False        # raisonnement avant réponse (plus lent)
     ollama_keep_alive: str = "30m"        # modèle gardé en mémoire entre deux questions
+    # Apprentissage contrôlé (migration 0020) : chaîne lancée en arrière-plan après un message ou un avis, au plus une
+    # fois par période ; désactivée pendant les tests (tests/conftest.py).
+    apprentissage_auto: bool = True
+    apprentissage_periode_s: int = 300
     # Interface web du banc (/banc) : désactivée par défaut, jamais en production
     banc_llm_actif: bool = False
 

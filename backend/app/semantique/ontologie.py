@@ -5,7 +5,10 @@ numéro de fiche. Les libellés sont normalisés (minuscules, sans accents latin
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -119,6 +122,85 @@ def _charger(chemin: str) -> Ontologie:
     return lire(Path(chemin))
 
 
-def ontologie() -> Ontologie:
-    """Ontologie chargée une fois par processus (chemin : ONTOLOGIE_PATH, sinon ontology/afi_ontology.ttl)."""
+def ontologie_de_base() -> Ontologie:
+    """Ontologie du fichier seul (chemin : ONTOLOGIE_PATH, sinon ontology/afi_ontology.ttl), chargée une fois."""
     return _charger(get_settings().ontologie_path or str(CHEMIN_PAR_DEFAUT))
+
+
+# ---------- synonymes appris (migration 0020) : ajoutés au fichier, jamais écrits dedans ----------
+
+Appris = tuple[tuple[str, str, str], ...]          # (famille, code, libellé normalisé)
+_DUREE_CACHE_S = 60.0
+_cache_appris: dict = {"le": 0.0, "valeur": ()}
+_fusions: dict = {}
+_essai: ContextVar[Ontologie | None] = ContextVar("ontologie_essai", default=None)
+
+
+def synonymes_appris() -> Appris:
+    """Synonymes publiés et actifs (lus au plus toutes les 60 s ; vidé après une publication ou une annulation).
+    Base indisponible : aucun synonyme appris (l'ontologie du fichier reste)."""
+    if time.monotonic() - _cache_appris["le"] < _DUREE_CACHE_S:
+        return _cache_appris["valeur"]
+    try:
+        from sqlalchemy import text
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from app.db import get_engine
+        try:
+            with get_engine().connect() as c:
+                valeur = tuple((r[0], r[1], r[2]) for r in c.execute(text(
+                    "SELECT famille, code, libelle FROM assistant.apprentissage_synonymes WHERE actif "
+                    "ORDER BY candidat_id LIMIT 5000")))
+        except SQLAlchemyError:
+            valeur = ()
+    except ImportError:
+        valeur = ()
+    _cache_appris.update(le=time.monotonic(), valeur=valeur)
+    return valeur
+
+
+def vider_cache_appris() -> None:
+    _cache_appris["le"] = 0.0
+
+
+def avec_appris(onto: Ontologie, appris: Appris) -> Ontologie:
+    """Ontologie du fichier + synonymes appris (familles service, secteur, domaine_demarche). Un code inconnu de
+    l'ontologie est ignoré : on n'apprend jamais un nouveau concept, seulement un nouveau mot pour un concept."""
+    if not appris:
+        return onto
+    services, secteurs, domaines = dict(onto.services), dict(onto.secteurs), dict(onto.domaines_demarche)
+    for famille, code, libelle in appris:
+        lib = normaliser(libelle)
+        if not lib:
+            continue
+        if famille == "service" and code in services:
+            s = services[code]
+            services[code] = replace(s, synonymes=tuple(dict.fromkeys(s.synonymes + (lib,))))
+        elif famille == "secteur" and code in secteurs:
+            secteurs[code] = tuple(dict.fromkeys(secteurs[code] + (lib,)))
+        elif famille == "domaine_demarche" and code in domaines:
+            domaines[code] = tuple(dict.fromkeys(domaines[code] + (lib,)))
+    return replace(onto, services=services, secteurs=secteurs, domaines_demarche=domaines)
+
+
+@contextmanager
+def essai(onto: Ontologie):
+    """Pendant le bloc, ontologie() rend `onto` (validateur : non-régression avec un candidat, sans le publier)."""
+    jeton = _essai.set(onto)
+    try:
+        yield onto
+    finally:
+        _essai.reset(jeton)
+
+
+def ontologie() -> Ontologie:
+    """Ontologie du fichier + synonymes appris publiés (ou l'ontologie d'essai du validateur)."""
+    e = _essai.get()
+    if e is not None:
+        return e
+    base, appris = ontologie_de_base(), synonymes_appris()
+    cle = (id(base), appris)
+    if cle not in _fusions:
+        _fusions.clear()
+        _fusions[cle] = avec_appris(base, appris)
+    return _fusions[cle]

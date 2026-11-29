@@ -1,7 +1,7 @@
 # Espace administrateur (phase 5, 28/11/2026)
 
 Page : `/admin` (React, `frontend/admin.html`, `frontend/src/admin/`). API : `/api/admin/*` (`backend/app/api/admin.py`).
-Migrations : `0009_admin.sql`, `0010_depot_admin.sql`, `0011_documents_admin.sql`, `0012_liens_organismes.sql`, `0013_regimes.sql`, `0014_demandes_admin.sql`, `0015_conversations.sql`, `0016_demandes_promoteurs.sql`, `0017_entretien.sql`, `0018_fiches_conversations.sql`. Tests : `tests/test_admin.py`, `tests/test_migrations.py`.
+Migrations : `0009_admin.sql`, `0010_depot_admin.sql`, `0011_documents_admin.sql`, `0012_liens_organismes.sql`, `0013_regimes.sql`, `0014_demandes_admin.sql`, `0015_conversations.sql`, `0016_demandes_promoteurs.sql`, `0017_entretien.sql`, `0018_fiches_conversations.sql`, `0019_avis_reponses.sql`, `0020_apprentissage.sql`. Tests : `tests/test_admin.py`, `tests/test_migrations.py`.
 
 ## Pages
 
@@ -20,6 +20,7 @@ régime, fiches AFI) ; les fichiers des pages retirées restent dans `frontend/s
 | Conversations | échanges de la bulle Dalila du site (promoteurs et visiteurs), fiche du besoin de chaque conversation (voir `docs/bulle.md`) et **fiche du promoteur** estimée par l'IA (voir plus bas) |
 | Promoteurs | comptes créés dans la bulle : conversations, dernière activité, connexion ; désactiver (ferme ses sessions), jamais supprimer |
 | Visiteurs | navigateurs sans compte (identifiant anonyme), nombre de conversations, date d'effacement prévue (30 jours) |
+| Apprentissage | ce que Dalila a appris, rejeté ou annulé (preuves, contrôles), réponses à revoir, avis négatifs récents, seuils, annulation a posteriori (voir `docs/apprentissage.md`) |
 | Moteur IA | Gemini (API gratuite, moteur retenu le 28/11) ; modèle local `qwen3.5:4b` (Ollama) installé en option |
 | Journal | chaque action, avec son auteur, sa date, l'avant et l'après |
 

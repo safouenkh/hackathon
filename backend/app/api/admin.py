@@ -810,11 +810,12 @@ def lister_conversations(compte: Connecte, qui: Literal["tous", "promoteurs", "v
                          promoteur: Annotated[int | None, Query(ge=1)] = None,
                          visiteur: Annotated[int | None, Query(ge=1)] = None,
                          q: Annotated[str | None, Query(max_length=100)] = None,
+                         avis: Literal["negatifs", "commentaires"] | None = None,
                          page: Annotated[int, Query(ge=1, le=1000)] = 1,
                          par_page: Annotated[int, Query(ge=5, le=100)] = 25) -> dict:
     with _moteur().connect() as c:
         lignes, total = repo.conversations_admin(c, None if qui == "tous" else qui, promoteur, visiteur, q,
-                                                 par_page, (page - 1) * par_page)
+                                                 par_page, (page - 1) * par_page, avis)
     return {"conversations": lignes, "total": total, "page": page, "par_page": par_page,
             "conservation_visiteurs_jours": get_settings().conservation_visiteurs_jours}
 
@@ -850,6 +851,75 @@ def generer_fiche(cid: Annotated[str, Path(pattern=_UUID)], compte: Connecte) ->
         raise HTTPException(status_code=422 if exc.code == "conversation_vide" else 503, detail={"code": exc.code})
     _ecrire(lambda c: repo.enregistrer_fiche(c, compte.identifiant, cid, f, len(d["messages"]), modele))
     return {"fiche": f, "messages_lus": len(d["messages"]), "modele": modele, "a_jour": True}
+
+
+# ---------- apprentissage contrôlé (migration 0020, cas d'utilisation 12) ----------
+
+class Annulation(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    raison: str = Field(min_length=3, max_length=500)
+    bloquer: bool = False
+
+
+class ParametreApprentissage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    valeur: float = Field(gt=0, le=1000)
+
+
+@router.get("/apprentissage")
+def lire_apprentissage(compte: Connecte,
+                       statut: Literal["propose", "publie", "rejete", "annule", "bloque"] | None = None,
+                       page: Annotated[int, Query(ge=1, le=1000)] = 1,
+                       par_page: Annotated[int, Query(ge=5, le=100)] = 25) -> dict:
+    """Journal de ce qui est appris, rejeté ou annulé, avec preuves et contrôles ; seuils ; alertes de la dernière
+    passe ; avis négatifs récents."""
+    from app.apprentissage import chaine
+    with _moteur().connect() as c:
+        vue = repo.apprentissage_vue(c, statut, par_page, (page - 1) * par_page)
+    return vue | {"page": page, "par_page": par_page, "chaine": chaine.etat()}
+
+
+@router.post("/apprentissage/lancer", status_code=202)
+def lancer_apprentissage(compte: Connecte) -> dict:
+    from app.apprentissage import chaine
+    lance = chaine.lancer_si_du(force=True)
+    return {"lance": lance, "chaine": chaine.etat()}
+
+
+@router.post("/apprentissage/{candidat_id}/annuler")
+def annuler_apprentissage(candidat_id: Annotated[int, Path(ge=1)], corps: Annulation, compte: Connecte) -> dict:
+    """Annuler un apprentissage publié (synonyme désactivé, point Qdrant retiré), ou bloquer une proposition."""
+    from app.apprentissage import chaine, publication
+
+    def faire(c):
+        qdrant = None
+        from sqlalchemy import text
+        typ = c.execute(text("SELECT type, statut FROM assistant.apprentissage_candidats WHERE id = :i"),
+                        {"i": candidat_id}).first()
+        if typ and typ[0] == "connaissance" and typ[1] == "publie":
+            qdrant = chaine._qdrant()
+        r = publication.annuler(c, candidat_id, compte.identifiant, corps.raison, corps.bloquer, qdrant)
+        repo.journaliser(c, compte.identifiant, "bloquer" if corps.bloquer else "annuler", "apprentissage",
+                         candidat_id, None, {"raison": corps.raison})
+        return r
+    try:
+        return _ecrire(faire)
+    except publication.AnnulationImpossible as exc:
+        raise HTTPException(status_code=404 if exc.code == "candidat_introuvable" else 409, detail={"code": exc.code})
+
+
+@router.put("/apprentissage/parametres/{cle}")
+def modifier_parametre_apprentissage(cle: Annotated[str, Path(pattern=r"^[a-z_]{3,40}$")], corps: ParametreApprentissage,
+                                     compte: Connecte) -> dict:
+    try:
+        r = _ecrire(lambda c: repo.modifier_parametre_apprentissage(c, compte.identifiant, cle, corps.valeur))
+    except HTTPException as exc:
+        if exc.status_code == 409:          # contrainte de la base (bornes du paramètre)
+            raise HTTPException(status_code=422, detail={"code": "valeur_refusee"})
+        raise
+    if r is None:
+        raise HTTPException(status_code=404, detail={"code": "parametre_inconnu"})
+    return r
 
 
 @router.get("/promoteurs")

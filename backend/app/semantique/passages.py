@@ -224,5 +224,54 @@ def rechercher(client, enc: Encodeur, question: str, *, collection: str, documen
         prefetch=[models.Prefetch(query=q.dense, using=DENSE, limit=max(20, limite * 4), filter=filtre),
                   models.Prefetch(query=models.SparseVector(indices=list(q.creux), values=list(q.creux.values())),
                                   using=LEXICAL, limit=max(20, limite * 4), filter=filtre)],
-        query=models.FusionQuery(fusion=models.Fusion.RRF), limit=limite, with_payload=False)
-    return [Trouve(str(p.id), float(p.score)) for p in reponse.points]
+        query=models.FusionQuery(fusion=models.Fusion.RRF), limit=limite, with_payload=["passage_id"])
+    return _passages_uniques(reponse.points)
+
+
+def _passages_uniques(points) -> list[Trouve]:
+    """Point -> passage (payload `passage_id`) : un point appris (migration 0020) renvoie au passage officiel dont il
+    est tiré ; le même passage trouvé deux fois n'est gardé qu'une fois (meilleur rang)."""
+    vus, res = set(), []
+    for p in points:
+        pid = str((p.payload or {}).get("passage_id") or p.id)
+        if pid not in vus:
+            vus.add(pid)
+            res.append(Trouve(pid, float(p.score)))
+    return res
+
+
+def plus_proches_dense(client, enc: Encodeur, question: str, *, collection: str, document_ids: Iterable[int],
+                       limite: int = 3) -> list[Trouve]:
+    """Passages les plus proches par similarité cosinus (vecteur dense seul) : score comparable à un seuil
+    (la fusion RRF ne donne qu'un rang). Toujours filtrée par documents ; points appris exclus."""
+    from qdrant_client import models
+
+    docs = sorted({int(d) for d in document_ids})
+    if not docs:
+        return []
+    filtre = models.Filter(must=[models.FieldCondition(key="document_id", match=models.MatchAny(any=docs))],
+                           must_not=[models.FieldCondition(key="appris", match=models.MatchValue(value=True))])
+    reponse = client.query_points(collection, query=enc.requete(question).dense, using=DENSE, query_filter=filtre,
+                                  limit=limite, with_payload=["passage_id"])
+    return _passages_uniques(reponse.points)
+
+
+def publier_point_appris(client, enc: Encodeur, collection: str, point_id: str, question: str, passage_id: str,
+                         candidat_id: int) -> None:
+    """Connaissance apprise : un point de plus, encodé sur la question des investisseurs, qui renvoie au passage
+    officiel (mêmes filtres que lui : document, organisme, partie). Le texte servi reste celui du passage."""
+    from qdrant_client import models
+
+    origine = client.retrieve(collection, ids=[passage_id], with_payload=True)
+    if not origine:
+        raise LookupError("passage_absent_de_l_index")
+    v = enc.passages([question])[0]
+    client.upsert(collection, points=[models.PointStruct(
+        id=point_id, payload=dict(origine[0].payload) | {"appris": True, "candidat_id": int(candidat_id)},
+        vector={DENSE: v.dense, LEXICAL: models.SparseVector(indices=list(v.creux), values=list(v.creux.values()))})])
+
+
+def retirer_point(client, collection: str, point_id: str) -> None:
+    from qdrant_client import models
+
+    client.delete(collection, points_selector=models.PointIdsList(points=[point_id]))
