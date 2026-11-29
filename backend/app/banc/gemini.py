@@ -15,11 +15,15 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.banc.controle import BALISE_RE, controler, message_correction, reparer_balises, valeurs_des_sources
 from app.processing.confidentialite import masquer
-from app.processing.questions import carte_texte, reponses_de_carte, retirer_cartes
+from app.processing.questions import (
+    carte_texte, codes_de_carte, lire_reponses_carte, reponses_de_carte, retirer_cartes,
+)
 from app.processing.registre import OUTILS, executer
 from app.processing.schemas import QuestionCarte
 
 MAX_ETAPES = 8   # appels successifs au modèle par question (borne le coût et les boucles)
+# Appel d'outil écrit dans le texte au lieu d'être exécuté (ex. « [[entretien(langue="fr", reponses={...})]] »).
+APPEL_ECRIT_RE = re.compile(r"\[\[\s*([a-z_]+)\s*\((?:[^\[\]]|\[[^\[\]]*\])*\)\s*\]\]")
 NOMBRES_DES_CONSIGNES = "loi n° 93-120"   # seuls nombres des consignes qu'une réponse peut citer
 # BNF2 : réponse écrite en 35 s au plus. Mesure du 28/11 : 70,7 s et 45,3 s avec les nouvelles tentatives du
 # quota. Budget par question (marge de 5 s), chaque appel au modèle ne reçoit que le temps restant.
@@ -310,6 +314,9 @@ def creer_banc(settings, journal=print) -> "Banc":
 class Banc:
     carte: str = ""                          # valeurs par défaut (aussi pour un Banc créé sans __init__)
     codes_carte: set[str] = frozenset()
+    reponses_carte: dict[str, str] = {}      # réponses réellement envoyées par l'investisseur dans les cartes
+    codes_cartes: set[str] = frozenset()     # codes de toutes les cartes affichées
+    textes_libres: tuple[str, ...] = ()      # messages de l'investisseur hors réponses de carte
 
     def __init__(self, client, modele: str, journal=print, modeles_repli: list[str] | None = None,
                  langue_de=None, delai_question_s: float = DELAI_QUESTION_S, horloge=time.perf_counter):
@@ -342,10 +349,12 @@ class Banc:
         self.donnees_masquees: tuple[str, ...] = ()    # types de données retirées de la dernière question
         self.carte = ""                                # carte de questions du tour (poser_questions), ajoutée par le code
         self.codes_carte: set[str] = set()             # codes de la dernière carte (reconnaître ses réponses)
+        self.reponses_carte, self.codes_cartes, self.textes_libres = {}, set(), ()
 
     def reset(self) -> None:
         self.historique = []
         self.carte, self.codes_carte = "", set()
+        self.reponses_carte, self.codes_cartes, self.textes_libres = {}, set(), ()
         self.balises_outils = set()
         self.dernier_tour = []
         self.resultats = []
@@ -367,6 +376,49 @@ class Banc:
             self.code_langue, self.consigne_langue = self.langue_de(question)
         except Exception as exc:          # jamais bloquant (BNF4) : la règle 5 des consignes reste
             self.journal(f"  !! détection de langue : {type(exc).__name__}")
+
+    def noter(self, role: str, texte: str) -> None:
+        """Garde ce que l'investisseur a réellement répondu aux cartes (aussi pour une conversation reprise)."""
+        if role == "dalila":
+            codes = codes_de_carte(texte)
+            if codes:
+                self.codes_carte, self.codes_cartes = set(codes), set(self.codes_cartes) | set(codes)
+            return
+        # Toute réponse de la forme « • code : valeur » (même si la carte n'a pas été posée par le code, ex. modèle de
+        # repli qui n'a pas appelé l'outil) : gardée pour les tours suivants, jamais prise pour un message libre.
+        lues = lire_reponses_carte(texte, None)
+        if lues:
+            self.reponses_carte = {**self.reponses_carte, **lues}
+        elif (texte or "").strip():
+            self.textes_libres = (*self.textes_libres, texte)[-40:]
+
+    def reponses_entretien(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Arguments d'entretien limités aux réponses de l'investisseur (cas réel du 29/11 : le modèle avait rempli
+        l'activité et le gouvernorat laissés vides avec la réponse du secteur).
+
+        - réponse envoyée par une carte : la valeur de la carte, telle quelle ;
+        - sinon, la valeur proposée par le modèle n'est gardée que si elle figure (mot entier) dans un message libre
+          de l'investisseur (ex. « Sfax » dans « je veux m'installer à Sfax ») ; une question de carte laissée vide
+          et jamais écrite ailleurs est « passée ».
+        """
+        from app.db import get_engine
+        from app.repositories import assistant as repo
+
+        try:
+            with get_engine().connect() as c:
+                banque = {q["code"] for q in repo.questions_entretien(c)}
+        except SQLAlchemyError:
+            return args                    # l'outil renverra lui-même l'erreur de base
+        libre = " ".join(" ".join(t.split()) for t in self.textes_libres).casefold()
+        reponses = {k: v for k, v in self.reponses_carte.items() if k in banque}
+        for k, v in dict(args.get("reponses") or {}).items():
+            v = " ".join(str(v).split())
+            if k in banque and k not in reponses and v and re.search(
+                    rf"(?<!\w){re.escape(v.casefold())}(?!\w)", libre):
+                reponses[k] = v
+        passees = [k for k in sorted((self.codes_cartes & banque) | set(args.get("passees") or []))
+                   if k not in reponses]
+        return {**args, "reponses": reponses, "passees": passees}
 
     def balises_inventees(self, texte: str) -> list[str]:
         """Balises de la réponse qui ne viennent d'aucun outil."""
@@ -402,6 +454,7 @@ class Banc:
         question, self.question_masquee, self.donnees_masquees = masque.texte, masque.texte, masque.types
         corrections = 1          # une seule demande de correction par question (borne le coût)
         self._langue(question)
+        self.noter("utilisateur", question)
         parties = [t.Part.from_text(text=question)]
         if self.consigne_langue:
             parties.append(t.Part.from_text(text=self.consigne_langue))
@@ -438,6 +491,17 @@ class Banc:
             if not appels:
                 texte, _ = reparer_balises(retirer_consigne_langue(rep.text or ""), self.balises_outils)
                 texte = retirer_cartes(texte)
+                ecrits = APPEL_ECRIT_RE.findall(texte)
+                if any(nom in OUTILS for nom in ecrits):
+                    # Essai réel du 29/11 (modèle de repli) : « [[entretien(langue="fr")]] » écrit au lieu d'appeler.
+                    texte = re.sub(r"\n{3,}", "\n\n", APPEL_ECRIT_RE.sub("", texte)).strip()
+                    if corrections:
+                        corrections -= 1
+                        self.journal(f"  !! appel d'outil écrit en texte ({ecrits[0]}) -> correction demandée")
+                        self.historique.append(t.Content(role="user", parts=[t.Part.from_text(
+                            text=f"Tu as écrit l'appel de l'outil {ecrits[0]} dans le texte : appelle-le vraiment "
+                                 "(function call), puis réponds. N'écris jamais un appel d'outil dans la réponse.")]))
+                        continue
                 if corrections:
                     defauts = self.controler(question, texte)
                     if not defauts["ok"]:
@@ -450,6 +514,8 @@ class Banc:
             reponses = []
             for appel in appels:
                 args = dict(appel.args or {})
+                if appel.name == "entretien":
+                    args = self.reponses_entretien(args)
                 debut = time.perf_counter()
                 inconnus = identifiants_lots_inconnus(args, self.balises_outils, question)
                 if inconnus:
@@ -465,6 +531,7 @@ class Banc:
                     questions = [QuestionCarte.model_validate(q) for q in resultat["donnees"]["questions"]]
                     if questions:
                         self.carte, self.codes_carte = carte_texte(questions), {q.code for q in questions}
+                        self.codes_cartes = set(self.codes_cartes) | self.codes_carte
                 self.balises_outils |= {b["texte"] for b in resultat.get("balises", [])}
                 self.resultats.append(resultat)
                 codes = [a["code"] for a in resultat.get("avertissements", [])]

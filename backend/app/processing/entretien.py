@@ -17,12 +17,23 @@ from sqlalchemy import Connection
 
 from app.config import get_settings
 from app.processing.lots import _connexion
+from app.processing.reference import GOUVERNORATS, gouv_id_depuis_nom
 from app.processing.schemas import (
     Avertissement, CodeAvertissement as C, EntretienDonnees, EntretienEntree, Provenance, QuestionCarte, SortieOutil,
 )
 from app.repositories import assistant as repo
 
 PAR_CARTE = 6                       # questions par carte (lisible sur un téléphone)
+
+
+def _gouvernorat(brute: str) -> str | None:
+    gid = gouv_id_depuis_nom(brute)
+    return GOUVERNORATS.get(gid) if gid is not None else None
+
+
+# Réponses libres contrôlées par une liste de référence sourcée (app.processing.reference) : nom officiel, ou refus.
+# Cas réel du 29/11 : « Pêche et aquaculture » accepté comme gouvernorat.
+CONTROLES = {"gouvernorat": _gouvernorat}
 _PASSEE = "\x00passee"               # marque interne d'une question posée restée sans réponse
 _NOMBRE = re.compile(r"^\s*(\d[\d\s  .,]*)")
 
@@ -98,6 +109,8 @@ def normaliser(questions: list[dict], brutes: dict[str, str]) -> tuple[dict, lis
             v = chiffres if chiffres.isdigit() and len(chiffres) <= 15 else None
         else:
             v = " ".join(brute.split())[:200]
+            if code in CONTROLES:
+                v = CONTROLES[code](v)
         if v is None:
             refusees.append(code)
         else:

@@ -135,3 +135,79 @@ def test_carte_de_l_entretien_posee_par_le_code():
     client = type("C", (), {"models": Modeles()})()
     r = Banc(client, "faux", journal=lambda _l: None).poser("Je veux lancer un projet, guidez-moi")
     assert r.startswith("Commençons par quelques questions.\n\n[[QUESTION:profil|choix|Où en êtes-vous ?|")
+
+
+@pytestmark_base
+def test_gouvernorat_controle_par_la_liste_de_reference():
+    """Cas réel du 29/11 : « Pêche et aquaculture » accepté comme gouvernorat."""
+    from app.processing.registre import executer
+    r = executer("entretien", {"reponses": {"gouvernorat": "Pêche et aquaculture", "profil": "Je crée ma première entreprise"}})
+    assert "gouvernorat" not in r.donnees.reponses and [a.detail for a in r.avertissements] == ["gouvernorat"]
+    assert executer("entretien", {"reponses": {"gouvernorat": "sfax"}}).donnees.reponses["gouvernorat"] == "Sfax"
+
+
+@pytestmark_base
+def test_reponses_inventees_par_le_modele_ecartees():
+    """Cas réel du 29/11 : carte 1 remplie pour profil, secteur et stade seulement ; le modèle avait ajouté activite et
+    gouvernorat = « Pêche et aquaculture ». Seules les réponses de l'investisseur passent ; les champs vides sont
+    « passés » (jamais reposés en boucle)."""
+    from app.banc.gemini import Banc
+    b = Banc.__new__(Banc)
+    b.noter("utilisateur", "ena jeune diplomé w nhebek taaweni aal projet, ani f Sfax")
+    b.noter("dalila", "Nbadaw.\n\n[[QUESTION:profil|choix|Où ?|A;B|]]\n[[QUESTION:secteur|choix|S ?|A;B|]]\n"
+                      "[[QUESTION:activite|texte|Activité ?||]]\n[[QUESTION:stade|choix|Stade ?|A;B|]]\n"
+                      "[[QUESTION:gouvernorat|texte|Gouvernorat ?||]]")
+    b.noter("utilisateur", "• profil : Je crée ma première entreprise\n• secteur : Pêche et aquaculture\n• stade : Idée")
+    args = b.reponses_entretien({"langue": "fr", "reponses": {
+        "stade": "idee", "profil": "premiere_entreprise", "secteur": "peche",
+        "activite": "Pêche et aquaculture", "gouvernorat": "Sfax", "diplome": "oui"}})
+    assert args["reponses"] == {"profil": "Je crée ma première entreprise", "secteur": "Pêche et aquaculture",
+                                "stade": "Idée", "gouvernorat": "Sfax"}       # Sfax : écrit par l'investisseur
+    assert args["passees"] == ["activite"] and args["langue"] == "fr"
+
+
+@pytestmark_base
+def test_reponses_gardees_meme_sans_carte_enregistree():
+    """Essai réel du 29/11 (modèle de repli) : la 1re carte n'avait pas été posée par l'outil ; au tour suivant, les
+    réponses profil, secteur et stade avaient disparu et l'étude était faite sans elles."""
+    from app.banc.gemini import Banc
+    b = Banc.__new__(Banc)
+    b.noter("utilisateur", "• profil : Je crée ma première entreprise\n• secteur : Pêche et aquaculture\n• stade : Idée")
+    b.noter("dalila", "Suite.\n\n[[QUESTION:accompagnement|choix_multiple|Appui ?|A;B|]]\n[[QUESTION:diplome|choix|D ?|Oui;Non|]]")
+    b.noter("utilisateur", "• accompagnement : Financement\n• diplome : Oui")
+    args = b.reponses_entretien({"reponses": {"accompagnement": "Financement", "diplome": "Oui"}})
+    assert args["reponses"] == {"profil": "Je crée ma première entreprise", "secteur": "Pêche et aquaculture",
+                                "stade": "Idée", "accompagnement": "Financement", "diplome": "Oui"}
+    assert b.textes_libres == () and args["passees"] == []
+
+
+@pytestmark_base
+def test_appel_d_outil_ecrit_en_texte_corrige():
+    """Essai réel du 29/11 : le modèle de repli écrivait « [[entretien(langue="fr")]] » au lieu d'appeler l'outil."""
+    genai_types = pytest.importorskip("google.genai.types")
+    from app.banc.gemini import Banc
+
+    def rep(*parts):
+        return genai_types.GenerateContentResponse(
+            candidates=[genai_types.Candidate(content=genai_types.Content(role="model", parts=list(parts)))])
+
+    class Modeles:
+        def __init__(self):
+            self.vus = []
+            self.r = [rep(genai_types.Part.from_text(text='Marhba.\n\n[[entretien(langue="fr", reponses={"a": "b"}, passees=["x"])]]')),
+                      rep(genai_types.Part.from_function_call(name="entretien", args={"reponses": {}, "langue": "fr"})),
+                      rep(genai_types.Part.from_text(text="Marhba."))]
+
+        def generate_content(self, model, contents, config):
+            self.vus.append(contents[-1])
+            return self.r.pop(0)
+
+    m = Modeles()
+    r = Banc(type("C", (), {"models": m})(), "faux", journal=lambda _l: None).poser("aaweni f projet")
+    assert "[[entretien(" not in r and r.startswith("Marhba.\n\n[[QUESTION:profil|")
+    assert "appelle-le vraiment" in m.vus[1].parts[0].text
+
+    # sans correction possible (déjà utilisée) : le texte de l'appel est retiré, jamais montré
+    m2 = Modeles()
+    m2.r = [rep(genai_types.Part.from_text(text='Marhba.\n\n[[entretien(langue="fr")]]'))] * 2
+    assert Banc(type("C", (), {"models": m2})(), "faux", journal=lambda _l: None).poser("aaweni") == "Marhba."

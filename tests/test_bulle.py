@@ -31,6 +31,9 @@ class FauxBanc:
         self.dernier_tour, self.question_masquee, self.donnees_masquees, self.code_langue = [], "", (), "fr"
         self.reponse_suivante = None
 
+    def noter(self, role, texte):
+        pass
+
     def poser(self, question):
         from app.processing.confidentialite import masquer
         m = masquer(question)

@@ -53,11 +53,25 @@ def retirer_cartes(texte: str) -> str:
 
 def reponses_de_carte(message: str, codes: set[str]) -> bool:
     """Vrai si le message est la réponse à une carte : chaque ligne « • code : valeur » vise une question posée."""
+    return bool(lire_reponses_carte(message, codes))
+
+
+def lire_reponses_carte(message: str, codes: set[str] | None) -> dict[str, str]:
+    """Réponses d'un message de carte ({code: valeur}) ; vide si une ligne n'a pas la forme « • code : valeur » ou
+    (codes donnés) ne vise pas une question de la carte. codes=None : tout code de la bonne forme."""
     lignes = [l for l in (message or "").splitlines() if l.strip()]
-    if not lignes or not codes:
-        return False
+    if not lignes or codes is not None and not codes:
+        return {}
+    lues = {}
     for l in lignes:
         m = _LIGNE_REPONSE.match(l)
-        if not m or m.group(1).strip().replace(" ", "_") not in codes:
-            return False
-    return True
+        code = m.group(1).strip().replace(" ", "_") if m else None
+        if code is None or codes is not None and code not in codes:
+            return {}
+        lues[code] = l.split(":", 1)[1].strip()
+    return lues
+
+
+def codes_de_carte(texte: str) -> list[str]:
+    """Codes des questions d'une carte écrite dans un texte de Dalila (balises [[QUESTION:code|…]])."""
+    return [b[len("[[QUESTION:"):].split("|", 1)[0] for b in CARTE_RE.findall(texte or "")]

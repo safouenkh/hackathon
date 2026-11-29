@@ -30,7 +30,7 @@ def outils(monkeypatch):
             return _Sortie({"donnees": {"orientation": [
                 {"organisation": "APII", "role": "octroi_avantages", "citation": "Phrase <b>exacte</b>", "url": "https://apii.test/a", "date_source": "2026-11-27"},
                 {"organisation": "APII", "role": "accompagnement", "citation": "Accompagnement gratuit", "url": "https://apii.test/p", "date_source": None}],
-                "incitations": [{"intitule": "Réseau National des Pépinières", "extrait": "x", "organisme": "APII", "url": "javascript:alert(1)", "date_source": None}]},
+                "incitations": [{"intitule": "Réseau National des Pépinières", "extrait": "Une structure qui accueille et accompagne les nouveaux créateurs dans les régions.", "organisme": "APII", "url": "javascript:alert(1)", "date_source": None}]},
                 "avertissements": [{"code": "texte_non_relu"}]})
         if nom == "chercher_lots":
             return _Sortie({"donnees": {"lots": [{"numero": "12", "zone_nom": "Sfax Thyna", "surface_m2": 3100, "prix_indicatif_dt_m2": 70,
@@ -62,7 +62,8 @@ def test_etude_avec_terrain_et_demarches(outils):
 
 def test_sans_terrain_ni_rejets_pas_de_recherche_de_lots(outils):
     e = etude.construire({"profil": "premiere_entreprise", "secteur": "services", "stade": "idee", "besoin_terrain": "non"})
-    assert [n for n, _ in outils] == ["avantages"]
+    assert [n for n, _ in outils] == ["avantages", "avantages"]          # avantages, puis pépinières (1re entreprise, idée)
+    assert "pépinière" in outils[1][1]["question"]
     assert "terrains" not in [s.code for s in e.sections]
 
 
@@ -75,7 +76,7 @@ def test_page_echappee_et_liens_surs(outils):
     assert 'href="https://apii.test/a"' in r.text and "Source" in r.text
     assert "default-src 'none'" in r.headers["content-security-policy"]
     assert "13/11/2026" in r.text                                   # date de l'instantané des prix
-    assert "Extraits tirés automatiquement" in r.text               # avertissement dit en clair
+    assert "recopiés automatiquement des sites officiels" in r.text   # avertissement dit en clair
 
 
 def test_etapes_seulement_pour_les_sections_presentes(outils):
@@ -87,3 +88,62 @@ def test_etapes_seulement_pour_les_sections_presentes(outils):
 def test_page_en_arabe(outils):
     r = client.get("/etude", params={"langue": "ar", "r.secteur": "industrie"})
     assert 'dir="rtl"' in r.text and "دراسة مشروعك" in r.text
+
+
+# ---------- retours de Safouen du 29/11 (essai réel : jeune diplômé, pêche, idée) ----------
+
+def test_tableaux_et_listes_des_sources_rendus_et_echappes():
+    from app.api.etude import extrait_html
+    h = extrait_html("| Projet | Coût |\n|---|---|\n| Barque <b> | 135720 DT |\n\n- Pêche côtière;\n- **Aquaculture**")
+    assert "<table>" in h and "<th>Projet</th>" in h and "<td>135720 DT</td>" in h and "|" not in h
+    assert "<li>Pêche côtière;</li>" in h and "<strong>Aquaculture</strong>" in h
+    assert "&lt;b&gt;" in h and "<b>" not in h                          # texte de la source échappé
+    long = "| a | b |\n|---|---|\n" + "\n".join(f"| {i} | x |" for i in range(20))
+    assert extrait_html(long).count("<tr>") == 1 + 6 and extrait_html(long).endswith("<p>…</p>")   # coupé par lignes
+
+
+def test_extraits_de_navigation_ecartes_et_coupure_signalee():
+    assert etude.nettoyer("06/01/2025\n\nLire la suite...") is None
+    assert etude.nettoyer("ur la réalisation du projet par la facilitation des procédures administratives").startswith("…ur")
+    t = etude.nettoyer("Conditions d'adhésion : les étudiants diplômés de l'enseignement supérieur.\n\nLire la Suite")
+    assert t == "Conditions d'adhésion : les étudiants diplômés de l'enseignement supérieur."
+
+
+def test_pepinieres_cherchees_et_avertissements_internes_caches(monkeypatch):
+    appels = []
+
+    def executer(nom, args):
+        appels.append((nom, args))
+        pep = "pépinière" in (args.get("question") or "")
+        inc = [{"intitule": "Pépinières d'entreprise", "document": "Pépinières d'entreprises", "organisme": "APIA",
+                "url": "https://www.apia.test/pepinieres", "date_source": "2026-11-27",
+                "extrait": "La pépinière d'entreprise agricole accueille les diplômés porteurs de projets en création."},
+               {"intitule": "Brochure du réseau", "document": "Pépinières d'entreprises", "organisme": "APIA",
+                "url": "https://www.apia.test/pepinieres", "date_source": "2026-11-27",
+                "extrait": "Veuillez consulter la brochure du réseau national des pépinières des entreprises agricoles."}] if pep else [
+               {"intitule": "(Selon les exigences de la loi n°2016-71)", "document": "Pêche et aquaculture", "organisme": "APIA",
+                "url": "https://www.apia.test/peche", "date_source": "2026-11-27",
+                "extrait": "| Projet | Coût |\n|---|---|\n| Construction d'une barque de pêche côtière | 135720 DT |"}]
+        return _Sortie({"donnees": {"orientation": [{"organisation": "APIA", "role": "octroi_avantages", "citation": "c",
+                                                     "url": "https://www.apia.test/", "date_source": None}],
+                                    "incitations": inc},
+                        "avertissements": [{"code": c} for c in ("regime_ancien", "nationalite_a_preciser", "montant_a_preciser",
+                                                                  "texte_non_relu")]})
+    monkeypatch.setattr(etude, "executer", executer)
+    e = etude.construire({"profil": "premiere_entreprise", "secteur": "peche", "stade": "idee", "diplome": "oui",
+                          "accompagnement": "financement"})
+    questions = [a["question"] for _, a in appels]
+    assert any("pépinière" in q for q in questions) and any("financement" in q for q in questions)
+    acc = next(s for s in e.sections if s.code == "accompagnement")
+    carte = acc.elements[0]
+    assert carte.titre == "Pépinières d'entreprises" and len(carte.extraits) == 2
+    assert carte.diplome == "La pépinière d'entreprise agricole accueille les diplômés porteurs de projets en création"
+    org_el = next(s for s in e.sections if s.code == "organismes").elements
+    assert org_el[0].titre == "APIA" and org_el[0].texte == "c"          # pourquoi cet organisme
+    org = org_el[1]
+    assert org.titre == "Pêche et aquaculture" and org.extraits[0][0] is None     # titre coupé « (Selon… » écarté
+    assert ("Dans quel gouvernorat souhaitez-vous vous installer ?", None) in e.projet   # non précisé, jamais deviné
+    from app.api.etude import rendre
+    h = rendre(e, "n")
+    assert "Non précisé" in h and "ancien code" not in h and "Investisseur étranger" not in h
+    assert "dépend du coût total du projet" in h and "<table>" in h and "En bref" in h

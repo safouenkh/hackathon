@@ -58,6 +58,7 @@ def _reprendre(b: Banc, historique: list[dict]) -> None:
     for m in historique[-40:]:
         role = "user" if m["role"] == "utilisateur" else "model"
         b.historique.append(t.Content(role=role, parts=[t.Part.from_text(text=m["texte"])]))
+        b.noter(m["role"], m["texte"])          # réponses de carte réellement données (outil entretien)
 
 
 def agent(conversation_id: str, historique: list[dict]) -> Banc:

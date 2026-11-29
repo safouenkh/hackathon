@@ -90,6 +90,27 @@ Essai réel du 29/11 (Gemini) : cartes 1-5, puis appui, diplôme et besoin de te
 un libellé de choix coupait la réponse (virgules interdites à l'import), le quota partait avant la surface (règle
 d'attente), le modèle avait commenté l'étude (consigne resserrée).
 
+Retours de Safouen sur l'étude (29/11, essai jeune diplômé, pêche, idée) et corrections :
+- **Réponses inventées** : le modèle avait rempli l'activité et le gouvernorat laissés vides avec « Pêche et
+  aquaculture ». Le Banc (`Banc.noter`, `Banc.reponses_entretien`) garde les lignes « • code : valeur » réellement
+  envoyées (aussi pour une conversation reprise depuis la base) et remplace les réponses passées à `entretien` : une
+  valeur proposée par le modèle n'est gardée que si elle figure, mot entier, dans un message libre de l'investisseur ;
+  une question de carte laissée vide est « passée ». Dans l'étude, une question de base sans réponse est « Non précisé ».
+- **Gouvernorat** contrôlé par la liste de référence (`reference.gouv_id_depuis_nom`) : nom officiel, sinon refus.
+- **Pépinières** : l'accompagnement est cherché à part, une recherche `avantages` par appui (pépinières,
+  financement, plan d'affaires) ; une première entreprise au stade idée ou étude reçoit toujours la recherche
+  « pépinière ». Une phrase de la source qui parle des diplômés est citée telle quelle si l'investisseur a répondu à
+  la question du diplôme.
+- **Lisibilité** : tableaux et listes Markdown des sources rendus en vrais tableaux et listes (texte échappé d'abord,
+  coupe par lignes) ; une carte par page source titrée par le nom du document ; restes de navigation retirés
+  (« Lire la suite », « AddToAny ») ; encadré « En bref » (projet, organisme à contacter en premier) ; avertissements
+  en phrases simples, une seule fois, seulement s'ils changent quelque chose (ex. « ancien code écarté » caché) ;
+  impression A4 sans coupure de carte, liens écrits en clair sur papier.
+- **Appel d'outil écrit en texte** (modèle de repli sous quota : « [[entretien(langue="fr")]] ») : une correction est
+  demandée au modèle, sinon le texte de l'appel est retiré.
+Limites : le texte des sources n'est pas réécrit (un tableau à cellules fusionnées sur le site de l'APIA reste
+décalé) ; la pertinence des extraits dépend de la recherche (ex. « prêts fonciers » proposé pour le financement).
+
 ## API (`/api/dalila`, `backend/app/api/dalila.py`)
 
 | Route | Rôle |
