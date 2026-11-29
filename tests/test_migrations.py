@@ -20,6 +20,8 @@ TABLES = {
     "categories", "document_categories", "admin_comptes", "admin_sessions", "journal_admin", "parametres",
     "liens_organismes", "regimes_juridiques", "decisions_passages",
     "promoteurs", "promoteur_sessions", "visiteurs", "conversations", "conversation_messages", "entretien_questions", "conversation_fiches",
+    "avis_reponses", "apprentissage_parametres", "apprentissage_signaux", "apprentissage_candidats",
+    "apprentissage_synonymes", "apprentissage_journal",
 }
 
 
@@ -377,6 +379,101 @@ def test_0016_promoteur_lit_sa_liste_sans_contenu_et_admin_marque_seulement_la_c
             conn.execute(requete)
         conn.rollback()
         conn.execute("SET ROLE assistant_gestion")
+
+
+# ---------- 0019 : avis sur les réponses ; 0020 : apprentissage contrôlé ----------
+
+def _echange(conn):
+    vid = conn.execute("INSERT INTO assistant.visiteurs (jeton_sha256) VALUES (%s) RETURNING id",
+                       (uuid.uuid4().hex * 2,)).fetchone()[0]
+    cid = conn.execute("INSERT INTO assistant.conversations (visiteur_id) VALUES (%s) RETURNING id", (vid,)).fetchone()[0]
+    q = conn.execute("INSERT INTO assistant.conversation_messages (conversation_id, role, texte) "
+                     "VALUES (%s, 'utilisateur', 'attestation de non-gage') RETURNING id", (cid,)).fetchone()[0]
+    r = conn.execute("INSERT INTO assistant.conversation_messages (conversation_id, role, texte) "
+                     "VALUES (%s, 'dalila', 'Je ne connais pas ce service.') RETURNING id", (cid,)).fetchone()[0]
+    return vid, cid, q, r
+
+
+def test_0019_avis_seulement_sur_une_reponse_de_dalila_et_raison_si_negatif(conn):
+    vid, cid, q, r = _echange(conn)
+    conn.execute("SET ROLE assistant_ecriture")
+    conn.execute("INSERT INTO assistant.avis_reponses (message_id, conversation_id, valeur, raison, commentaire) "
+                 "VALUES (%s, %s, -1, 'pas_compris', 'Je parlais de l''hypothèque')", (r, cid))
+    conn.execute("UPDATE assistant.avis_reponses SET valeur = 1, raison = NULL, modifie_le = now() WHERE message_id = %s", (r,))
+    for requete, erreur in (
+            (("INSERT INTO assistant.avis_reponses (message_id, conversation_id, valeur) VALUES (%s, %s, 1)", (q, cid)),
+             psycopg.errors.CheckViolation),                                   # message de l'investisseur
+            (("UPDATE assistant.avis_reponses SET raison = 'autre' WHERE message_id = %s", (r,)),
+             psycopg.errors.CheckViolation),                                   # raison sur un avis positif
+            (("UPDATE assistant.avis_reponses SET valeur = 2 WHERE message_id = %s", (r,)), psycopg.errors.CheckViolation),
+            (("UPDATE assistant.avis_reponses SET cree_le = now() WHERE message_id = %s", (r,)),
+             psycopg.errors.InsufficientPrivilege)):
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(erreur):
+            conn.execute(*requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("RESET ROLE")
+    conn.execute("DELETE FROM assistant.conversations WHERE id = %s", (cid,))        # l'avis suit la conversation
+    assert conn.execute("SELECT count(*) FROM assistant.avis_reponses WHERE message_id = %s", (r,)).fetchone()[0] == 0
+
+
+def test_0020_roles_de_l_apprentissage(conn):
+    vid, cid, q, r = _echange(conn)
+    conn.execute("SET ROLE assistant_ecriture")                    # la bulle note un signal, ne lit rien
+    conn.execute("INSERT INTO assistant.apprentissage_signaux (message_id, conversation_id, personne, type, expression) "
+                 "VALUES (%s, %s, %s, 'non_reconnu', 'attestation de non-gage')", (r, cid, f"v:{vid}"))
+    for requete in ("SELECT count(*) FROM assistant.apprentissage_signaux", "SELECT count(*) FROM assistant.apprentissage_candidats"):
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("RESET ROLE")
+    conn.execute("SET ROLE assistant_gestion")                     # chaîne d'apprentissage et admin
+    cand = conn.execute("INSERT INTO assistant.apprentissage_candidats (type, cle, expression, cible, preuves) "
+                        "VALUES ('synonyme', 'attestation de non-gage', 'attestation de non-gage', "
+                        "'{\"famille\": \"service\", \"code\": \"attestation_hypotheque\"}', "
+                        "'{\"conversations\": 3, \"personnes\": 2}') RETURNING id").fetchone()[0]
+    conn.execute("UPDATE assistant.apprentissage_candidats SET statut = 'publie', decide_le = now(), "
+                 "decide_par = 'automatique' WHERE id = %s", (cand,))
+    conn.execute("INSERT INTO assistant.apprentissage_synonymes (candidat_id, famille, code, libelle) "
+                 "VALUES (%s, 'service', 'attestation_hypotheque', 'attestation de non-gage')", (cand,))
+    conn.execute("INSERT INTO assistant.apprentissage_journal (candidat_id, action, raison, par) "
+                 "VALUES (%s, 'publication', 'tous les contrôles passés', 'automatique')", (cand,))
+    for requete, erreur in (
+            ("UPDATE assistant.apprentissage_candidats SET statut = 'annule', decide_le = now(), decide_par = 'x' "
+             "WHERE id = -1", None),
+            ("UPDATE assistant.apprentissage_candidats SET statut = 'rejete', decide_le = now(), decide_par = 'x', raison = NULL",
+             psycopg.errors.CheckViolation),                                  # un rejet a toujours sa raison
+            ("DELETE FROM assistant.apprentissage_journal", psycopg.errors.InsufficientPrivilege),
+            ("UPDATE assistant.apprentissage_journal SET raison = 'x'", psycopg.errors.InsufficientPrivilege),
+            ("UPDATE assistant.apprentissage_candidats SET cible = '{}'::jsonb", psycopg.errors.InsufficientPrivilege),
+            ("UPDATE assistant.apprentissage_parametres SET valeur = 0 WHERE cle = 'conversations_min'",
+             psycopg.errors.CheckViolation),
+            ("UPDATE assistant.apprentissage_parametres SET valeur = 1.5 WHERE cle = 'alerte_taux_negatif'",
+             psycopg.errors.CheckViolation)):
+        conn.execute("SAVEPOINT s")
+        if erreur is None:
+            conn.execute(requete)
+        else:
+            with pytest.raises(erreur):
+                conn.execute(requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("SAVEPOINT s")                                      # un libellé actif = un seul concept
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        autre = conn.execute("INSERT INTO assistant.apprentissage_candidats (type, cle, expression, cible, preuves) "
+                             "VALUES ('synonyme', 'attestation de non-gage', 'x', '{\"code\": \"autre\"}', '{}') "
+                             "RETURNING id").fetchone()[0]
+        conn.execute("INSERT INTO assistant.apprentissage_synonymes (candidat_id, famille, code, libelle) "
+                     "VALUES (%s, 'service', 'autre', 'attestation de non-gage')", (autre,))
+    conn.execute("ROLLBACK TO SAVEPOINT s")
+    conn.execute("RESET ROLE")
+    conn.execute("SET ROLE assistant_lecture")                    # les outils lisent seulement les synonymes publiés
+    assert conn.execute("SELECT libelle FROM assistant.apprentissage_synonymes WHERE actif").fetchall() == [
+        ("attestation de non-gage",)]
+    conn.execute("SAVEPOINT s")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("SELECT count(*) FROM assistant.apprentissage_signaux")
+    conn.execute("ROLLBACK TO SAVEPOINT s")
 
 
 # ---------- 0010 : lieux de dépôt saisis par l'admin ----------
