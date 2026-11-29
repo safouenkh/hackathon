@@ -111,6 +111,15 @@ def mentions_formulaire(conn: Connection, formulaire_id: int, langue: str) -> li
     return [dict(r) for r in rows]
 
 
+def noms_services(conn: Connection, codes: list[str]) -> dict[str, str]:
+    """code -> nom des services AFI (mémoire du promoteur)."""
+    if not codes:
+        return {}
+    rows = conn.execute(text("SELECT code, nom FROM assistant.services WHERE code = ANY(:c) LIMIT 50"),
+                        {"c": list(codes)}).all()
+    return {r.code: r.nom for r in rows}
+
+
 def titres_parcours(conn: Connection, ids: list[int]) -> dict[int, dict]:
     """id -> {parcours, service} : titres affichés dans « Mes demandes » (bulle)."""
     if not ids:

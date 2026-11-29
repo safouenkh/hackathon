@@ -72,8 +72,10 @@ Deux navigateurs, trois conversations : « Il me faut un certificat foncier pour
 `services_afi(besoin="certificat foncier")`, non reconnu), puis « Je veux dire une attestation de situation
 foncière » (`demarche(service="situation_fonciere")`). Passe : 1 proposé, 1 publié en 1,4 s, 7 contrôles passés
 (non-régression : 20 phrases, aucune ne change). Nouvelle conversation ensuite : Dalila va directement à la démarche
-`situation_fonciere`, sans signal. Ce synonyme vient de conversations d'essai : à annuler depuis l'admin si l'AFI ne
-le valide pas.
+`situation_fonciere`, sans signal. Ce synonyme venait de conversations d'essai. Le même soir, le nettoyage du test
+`test_apprend_apres_3_conversations_de_2_personnes_puis_annulation`, qui utilisait la même expression, l'a effacé
+(candidat, synonyme et journal). Le test utilise désormais une expression à lui (« bulletin cadastral »). Les signaux
+de l'essai restent en base : si une passe le republie, l'annuler depuis l'admin si l'AFI ne le valide pas.
 
 ## Limites
 

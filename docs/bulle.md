@@ -132,7 +132,41 @@ Messages bornés (30 par visiteur et par adresse en 10 minutes) ; tentatives de 
 L'agent est celui du banc (`app.banc.gemini.Banc`) : masquage des données personnelles **avant** le LLM et avant
 l'enregistrement, contrôle des chiffres et des balises, délai de 30 s par question. Une erreur du modèle (délai
 dépassé, indisponible) n'est jamais enregistrée comme réponse. Une conversation active garde son agent en mémoire
-(100 au plus) ; sinon elle est reprise depuis la base (textes des échanges).
+(100 au plus) ; sinon elle est reprise depuis la base : les 40 derniers messages, en texte. Depuis le 29/11, les
+réponses qui avaient passé le contrôle gardent leurs balises et leurs nombres autorisés (un lot ou un prix déjà cité
+n'est plus refusé après un redémarrage), et la lecture prend les **derniers** messages (avant : les 200 premiers).
+
+## Mémoire du promoteur (29/11, cahier F03 et cas 10, migration 0021)
+
+Pour un **promoteur connecté** qui a accepté l'accord `2026-11-29.2` (`comptes.json`, `memoire_versions`), Dalila
+reçoit au début de chaque conversation un texte markdown construit **par le code**, sans appel au modèle
+(`backend/app/conversation/memoire.py`). Rien n'est stocké : le texte est reconstruit depuis la base à la création de
+l'agent, donc une conversation supprimée en sort aussitôt.
+
+- **Contenu** : réponses de l'investisseur aux questions de la banque d'entretien (cartes), puis pour ses 3 dernières
+  conversations : titre, services (`demarche`, `preparer_demande`), lieux, lots consultés (« Lot 37 - Ras El
+  Morj »), critères de recherche de lots, besoins exprimés ; ensuite ses 5 dernières demandes (référence, démarche,
+  consultée ou non).
+- **Exclu** : toute réponse de Dalila, donc aucun prix, aucun statut, aucune disponibilité (les outils les relisent),
+  et rien d'un visiteur ni d'un autre compte. Crochets, titres et balises venus de l'investisseur sont retirés : le
+  texte est présenté au modèle comme une **donnée**, jamais une consigne.
+- **Taille** : 1 500 caractères au plus (les conversations les plus anciennes partent d'abord). Le texte est joint une
+  fois à la première question, puis reste dans l'historique de la conversation. Ses nombres sont autorisés par le
+  contrôle (ex. « votre budget de 300 000 DT »).
+- **Accord** : un compte créé avant n'a pas de mémoire tant qu'il n'a pas accepté le nouveau texte (« Mon compte »,
+  `POST /accord`).
+- **Transparence** : « Mon compte » › « Ce que Dalila retient de moi » affiche le texte exact (`GET /memoire`), comme
+  le recevrait une nouvelle conversation.
+
+Essai réel du 29/11 (Gemini, API 8020, compte d'essai supprimé ensuite) : conversation 1 « unité de trituration
+d'huile d'olive à Sfax, terrain d'au moins 3000 m² » puis « attestation de situation foncière » ; conversation 2
+« vous vous souvenez de mon projet ? » : Dalila reprend Sfax, l'huile d'olive, les 3000 m² et propose la recherche
+ou la démarche, sans nouvelle question. Les 3 réponses ont passé le contrôle des chiffres.
+
+Limites : seuls ces champs sont retenus (pas les nuances d'une discussion) ; le texte est en français quelle que soit
+la langue ; les réponses aux cartes d'une ancienne conversation ne sont pas reprises d'office par l'outil `entretien`
+(Dalila demande de confirmer) ; il n'y a pas d'interrupteur pour retirer son accord, seulement la suppression des
+conversations.
 
 ## Comptes, conservation (migration 0015)
 

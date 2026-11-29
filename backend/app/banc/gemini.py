@@ -319,6 +319,9 @@ class Banc:
     reponses_carte: dict[str, str] = {}      # réponses réellement envoyées par l'investisseur dans les cartes
     codes_cartes: set[str] = frozenset()     # codes de toutes les cartes affichées
     textes_libres: tuple[str, ...] = ()      # messages de l'investisseur hors réponses de carte
+    memoire: str = ""                        # mémoire du promoteur connecté (app.conversation.memoire), ou ""
+    memoire_envoyee: bool = False            # déjà jointe à une question de l'historique
+    textes_repris: tuple[str, ...] = ()      # réponses de Dalila contrôlées, relues d'une conversation reprise
 
     def __init__(self, client, modele: str, journal=print, modeles_repli: list[str] | None = None,
                  langue_de=None, delai_question_s: float = DELAI_QUESTION_S, horloge=time.perf_counter):
@@ -352,9 +355,11 @@ class Banc:
         self.carte = ""                                # carte de questions du tour (poser_questions), ajoutée par le code
         self.codes_carte: set[str] = set()             # codes de la dernière carte (reconnaître ses réponses)
         self.reponses_carte, self.codes_cartes, self.textes_libres = {}, set(), ()
+        self.memoire, self.memoire_envoyee, self.textes_repris = "", False, ()
 
     def reset(self) -> None:
         self.historique = []
+        self.memoire_envoyee, self.textes_repris = False, ()
         self.carte, self.codes_carte = "", set()
         self.reponses_carte, self.codes_cartes, self.textes_libres = {}, set(), ()
         self.balises_outils = set()
@@ -379,12 +384,19 @@ class Banc:
         except Exception as exc:          # jamais bloquant (BNF4) : la règle 5 des consignes reste
             self.journal(f"  !! détection de langue : {type(exc).__name__}")
 
-    def noter(self, role: str, texte: str) -> None:
-        """Garde ce que l'investisseur a réellement répondu aux cartes (aussi pour une conversation reprise)."""
+    def noter(self, role: str, texte: str, verifie: bool = False) -> None:
+        """Garde ce que l'investisseur a réellement répondu aux cartes (aussi pour une conversation reprise).
+
+        `verifie` (conversation reprise depuis la base) : réponse de Dalila qui avait passé le contrôle des chiffres.
+        Ses balises et ses nombres restent alors autorisés : les résultats d'outils d'avant la reprise ne sont pas
+        en base (avant le 29/11, un lot ou un prix déjà cité était refusé après un redémarrage)."""
         if role == "dalila":
             codes = codes_de_carte(texte)
             if codes:
                 self.codes_carte, self.codes_cartes = set(codes), set(self.codes_cartes) | set(codes)
+            if verifie and (texte or "").strip():
+                self.balises_outils = set(self.balises_outils) | set(BALISE_RE.findall(texte))
+                self.textes_repris = (*self.textes_repris, texte)[-40:]
             return
         # Toute réponse de la forme « • code : valeur » (même si la carte n'a pas été posée par le code, ex. modèle de
         # repli qui n'a pas appelé l'outil) : gardée pour les tours suivants, jamais prise pour un message libre.
@@ -441,7 +453,8 @@ class Banc:
         # Les consignes ne sont pas une source de chiffres : tout nombre écrit dedans (ex. « le lot 37 ») serait
         # sinon accepté dans une réponse. Seule la référence de l'ancien code peut en venir.
         return controler(reponse, actuels, self.balises_outils,
-                         textes_autorises=[question, self.consigne_langue, NOMBRES_DES_CONSIGNES],
+                         textes_autorises=[question, self.consigne_langue, NOMBRES_DES_CONSIGNES, self.memoire,
+                                           *self.textes_repris],
                          arabizi=self.arabizi,
                          valeurs_anciennes=valeurs_des_sources(anciennes))
 
@@ -460,6 +473,11 @@ class Banc:
         parties = [t.Part.from_text(text=question)]
         if self.consigne_langue:
             parties.append(t.Part.from_text(text=self.consigne_langue))
+        # Mémoire du promoteur : jointe une seule fois (elle reste ensuite dans l'historique de la conversation).
+        avec_memoire = bool(self.memoire) and not self.memoire_envoyee
+        if avec_memoire:
+            parties.append(t.Part.from_text(text=self.memoire))
+            self.memoire_envoyee = True
         self.historique.append(t.Content(role="user", parts=parties))
         for _ in range(MAX_ETAPES):
             rep, echecs = None, []
@@ -467,6 +485,7 @@ class Banc:
                 restant = self.delai_question_s - (self.horloge() - debut_question)
                 if restant <= 1:
                     del self.historique[taille_avant:]        # on oublie la question interrompue
+                    self.memoire_envoyee = self.memoire_envoyee and not avec_memoire
                     return f"[arrêt : délai de {self.delai_question_s:g} s dépassé pour cette question — réessayer]"
                 config = self.config.model_copy(update={"http_options": t.HttpOptions(timeout=int(restant * 1000))})
                 try:
@@ -480,6 +499,7 @@ class Banc:
                     self.journal(f"  !! {echecs[-1]}")
             if rep is None:  # message court, jamais de trace brute (BNF4)
                 del self.historique[taille_avant:]        # on oublie la question échouée
+                self.memoire_envoyee = self.memoire_envoyee and not avec_memoire
                 return f"[modèle indisponible : {' ; '.join(echecs)} — réessayer plus tard]"
             u = getattr(rep, "usage_metadata", None)
             if u is not None:

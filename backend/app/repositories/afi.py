@@ -146,6 +146,18 @@ def lots_par_numero(conn: Connection, numero: str, zone_ids: list[int] | None,
     return [_ligne(r) for r in rows]
 
 
+def libelles_lots(conn: Connection, lot_ids: list[int]) -> dict[int, str]:
+    """lot_id -> « Lot 37 - Ras El Morj » (même libellé que la balise LOT) ; ni prix, ni surface, ni statut."""
+    if not lot_ids:
+        return {}
+    rows = conn.execute(text(
+        "SELECT l.lot_id, l.lot_num, z.zone_libelle_francais AS zone FROM afi.lots l "
+        "LEFT JOIN afi.zones z ON z.code_zone::text = l.zone_id WHERE l.lot_id = ANY(CAST(:ids AS integer[])) "
+        "ORDER BY l.lot_id LIMIT 30"), {"ids": list(lot_ids)[:30]}).all()
+    return {r.lot_id: f"Lot {(r.lot_num or '').strip() or r.lot_id}" + (f" - {r.zone.strip()}" if (r.zone or "").strip() else "")
+            for r in rows}
+
+
 def lots_par_ids(conn: Connection, lot_ids: list[int], prix_exclus: list[int]) -> list[LigneLot]:
     rows = conn.execute(text(
         _SELECT_LOT + " WHERE l.lot_id = ANY(CAST(:ids AS integer[])) ORDER BY l.lot_id LIMIT 50"

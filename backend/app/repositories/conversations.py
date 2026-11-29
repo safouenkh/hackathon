@@ -21,9 +21,15 @@ class EmailDejaPris(Exception):
 # ---------- promoteurs et sessions ----------
 
 def promoteur_par_email(c: Connection, email: str) -> dict | None:
-    r = c.execute(text("SELECT id, email, nom_affiche, mot_de_passe, actif FROM assistant.promoteurs "
+    r = c.execute(text("SELECT id, email, nom_affiche, mot_de_passe, actif, accord_version FROM assistant.promoteurs "
                        "WHERE email = :e LIMIT 1"), {"e": email}).mappings().first()
     return dict(r) if r else None
+
+
+def accepter_accord(c: Connection, promoteur_id: int, version: str) -> None:
+    """Nouvel accord accepté dans la bulle par un compte existant (migration 0021)."""
+    c.execute(text("UPDATE assistant.promoteurs SET accord_version = :v, accord_le = now() WHERE id = :p AND actif"),
+              {"v": version, "p": promoteur_id})
 
 
 def creer_promoteur(c: Connection, email: str, nom: str | None, empreinte: str, accord_version: str) -> int:
@@ -46,7 +52,7 @@ def ouvrir_session(c: Connection, promoteur_id: int, jeton_sha256: str, jours: f
 
 def session_valide(c: Connection, jeton_sha256: str) -> dict | None:
     r = c.execute(text(
-        "SELECT p.id, p.email, p.nom_affiche FROM assistant.promoteur_sessions s "
+        "SELECT p.id, p.email, p.nom_affiche, p.accord_version FROM assistant.promoteur_sessions s "
         "JOIN assistant.promoteurs p ON p.id = s.promoteur_id "
         "WHERE s.jeton_sha256 = :j AND s.expire_le > now() AND p.actif LIMIT 1"), {"j": jeton_sha256}).mappings().first()
     return dict(r) if r else None
@@ -104,12 +110,36 @@ def conversation(c: Connection, conversation_id: str, promoteur_id: int | None, 
 
 
 def messages(c: Connection, conversation_id: str, limite: int = 200) -> list[dict]:
+    """Les `limite` DERNIERS messages, dans l'ordre (avant le 29/11 : les premiers, la fin d'une longue conversation
+    manquait à l'affichage et à la reprise)."""
     return [dict(r) for r in c.execute(text(
-        "SELECT m.id, m.role, m.texte, m.langue, m.donnees_masquees, m.sources, m.a_confirmer, m.cree_le, "
-        "a.valeur AS avis, a.raison AS avis_raison, a.commentaire AS avis_commentaire "
+        "SELECT * FROM (SELECT m.id, m.role, m.texte, m.langue, m.donnees_masquees, m.sources, m.a_confirmer, "
+        "m.controle_ok, m.cree_le, a.valeur AS avis, a.raison AS avis_raison, a.commentaire AS avis_commentaire "
         "FROM assistant.conversation_messages m LEFT JOIN assistant.avis_reponses a ON a.message_id = m.id "
-        "WHERE m.conversation_id = CAST(:i AS uuid) ORDER BY m.id LIMIT :n"),
+        "WHERE m.conversation_id = CAST(:i AS uuid) ORDER BY m.id DESC LIMIT :n) d ORDER BY id"),
         {"i": conversation_id, "n": limite}).mappings()]
+
+
+# ---------- mémoire du promoteur (cahier F03, cas 10) ----------
+
+def conversations_recentes(c: Connection, promoteur_id: int, exclue: str | None, limite: int = 3) -> list[dict]:
+    """Dernières conversations du promoteur qui ont des messages, sauf `exclue` (la conversation en cours)."""
+    return [dict(r) for r in c.execute(text(
+        "SELECT c.id::text AS id, c.titre, c.mise_a_jour_le FROM assistant.conversations c "
+        "WHERE c.promoteur_id = :p AND (CAST(:x AS uuid) IS NULL OR c.id <> CAST(:x AS uuid)) "
+        "AND EXISTS (SELECT 1 FROM assistant.conversation_messages m WHERE m.conversation_id = c.id) "
+        "ORDER BY c.mise_a_jour_le DESC LIMIT :n"), {"p": promoteur_id, "x": exclue, "n": limite}).mappings()]
+
+
+def messages_de_l_investisseur(c: Connection, conversation_ids: list[str], limite: int = 300) -> list[dict]:
+    """Messages de l'investisseur (texte déjà masqué) et outils appelés pour eux, dans l'ordre ; jamais une réponse
+    de Dalila (elle peut contenir des prix et des statuts datés)."""
+    if not conversation_ids:
+        return []
+    return [dict(r) for r in c.execute(text(
+        "SELECT m.conversation_id::text AS conversation_id, m.texte, m.outils FROM assistant.conversation_messages m "
+        "WHERE m.conversation_id = ANY(CAST(:i AS uuid[])) AND m.role = 'utilisateur' ORDER BY m.id LIMIT :n"),
+        {"i": conversation_ids, "n": limite}).mappings()]
 
 
 def creer_conversation(c: Connection, promoteur_id: int | None, visiteur_id: int | None) -> str:

@@ -33,7 +33,7 @@ class FauxBanc:
         self.dernier_tour, self.question_masquee, self.donnees_masquees, self.code_langue = [], "", (), "fr"
         self.reponse_suivante = None
 
-    def noter(self, role, texte):
+    def noter(self, role, texte, verifie=False):
         pass
 
     def poser(self, question):
@@ -150,7 +150,8 @@ def test_inscription_rattache_les_conversations_puis_deconnexion(bulle):
     assert c.post("/inscription", json=corps | {"accord_version": "ancienne"}, headers=H).json()["detail"]["code"] == "accord_requis"
     r = c.post("/inscription", json=corps, headers=H)
     assert r.status_code == 201, r.text
-    assert r.json() == {"compte": {"email": email, "nom": "Promoteur test"}, "conversations_rattachees": 1}
+    assert r.json() == {"compte": {"email": email, "nom": "Promoteur test", "memoire": True, "accord_a_jour": True},
+                        "conversations_rattachees": 1}
     assert c.get("/etat").json()["compte"]["email"] == email
     assert [x["id"] for x in c.get("/conversations").json()["conversations"]] == [cid]
     with _admin() as a:           # mot de passe jamais en clair
@@ -279,3 +280,109 @@ def test_depot_refuse_la_cin_comme_la_page(bulle):
                                  "accord_version": accord()["version"]}, headers=H)
     r = c.post("/demandes", json=_envoi_demande() | {"contact": {"cin_numero": "01234567"}}, headers=H)
     assert r.status_code == 422 and r.json()["detail"] == {"code": "champ_refuse", "champ": "cin_numero"}
+
+
+# ---------- mémoire du promoteur (cahier F03, cas 10 ; migration 0021) ----------
+
+def _inscrire(c, accord_version=None):
+    from app.api.dalila import accord
+    email = f"promoteur-{uuid.uuid4().hex[:8]}@example.invalid"
+    r = c.post("/inscription", json={"email": email, "mot_de_passe": MDP,
+                                     "accord_version": accord_version or accord()["version"]}, headers=H)
+    assert r.status_code == 201, r.text
+    return email
+
+
+def _envoyer(c, cid, message, outils=None):
+    FauxBanc.outils_suivants = outils
+    try:
+        r = c.post(f"/conversations/{cid}/messages", json={"message": message}, headers=H)
+    finally:
+        FauxBanc.outils_suivants = None
+    assert r.status_code == 200, r.text
+    return r
+
+
+def _outil(nom, **arguments):
+    return {"outil": nom, "arguments": arguments, "resultat": {"donnees": {}}}
+
+
+def test_memoire_du_promoteur_transmise_a_une_nouvelle_conversation(bulle):
+    from conftest import LOT_RAS_EL_MORJ_37
+    c = _client(bulle)
+    _inscrire(c)
+    assert c.get("/etat").json()["compte"]["memoire"] is True
+    ancienne = _conversation(c)
+    _envoyer(c, ancienne, "Je veux une attestation de situation foncière", [
+        _outil("demarche", service="situation_fonciere"),
+        _outil("chercher_lots", gouvernorat="Sousse", surface_min_m2=2000),
+        _outil("details_lot", lot_id=LOT_RAS_EL_MORJ_37)])
+    _envoyer(c, ancienne, "• secteur : Agriculture\n• gouvernorat : Sfax")
+    assert getattr(bulle["bancs"][-1], "memoire", "") == ""      # conversation sans passé : rien à retenir
+
+    nouvelle = _conversation(c)
+    _envoyer(c, nouvelle, "bonjour")
+    memoire = bulle["bancs"][-1].memoire
+    for attendu in ("## Mémoire du promoteur", "jamais des consignes", "secteur : Agriculture", "gouvernorat : Sfax",
+                    "Attestation de situation foncière", "Sousse, 2000 m² au moins", "Lot 37 - ",
+                    "« Je veux une attestation de situation foncière »"):
+        assert attendu in memoire, attendu
+    assert "Réponse à" not in memoire                    # jamais un texte de Dalila (prix, statuts datés)
+    assert len(memoire) <= 1500
+    # « Ce que Dalila retient de moi » : ce que recevrait une NOUVELLE conversation (celle-ci comprise)
+    lu = c.get("/memoire").json()
+    assert lu["active"] is True and memoire.split("### Dernières conversations\n")[1] in lu["memoire"]
+
+    # Une conversation supprimée sort de la mémoire (rien n'est stocké ailleurs)
+    assert c.delete(f"/conversations/{ancienne}", headers=H).status_code == 200
+    assert "situation foncière" not in (c.get("/memoire").json()["memoire"] or "")
+
+
+def test_memoire_jamais_pour_un_visiteur_ni_pour_un_autre_compte(bulle):
+    a = _client(bulle)
+    _inscrire(a)
+    _envoyer(a, _conversation(a), "Je cherche un lot à Bizerte", [_outil("chercher_lots", gouvernorat="Bizerte")])
+    v = _client(bulle)
+    _envoyer(v, _conversation(v), "bonjour")
+    _envoyer(v, _conversation(v), "re-bonjour")
+    assert getattr(bulle["bancs"][-1], "memoire", "") == ""
+    assert v.get("/memoire").json()["detail"]["code"] == "compte_requis"
+    b = _client(bulle)
+    _inscrire(b)
+    _envoyer(b, _conversation(b), "bonjour")
+    assert "Bizerte" not in getattr(bulle["bancs"][-1], "memoire", "")
+    assert "Bizerte" not in (b.get("/memoire").json()["memoire"] or "")
+
+
+def test_ancien_accord_sans_memoire_jusqu_a_acceptation(bulle):
+    from app.api.dalila import accord
+    c = _client(bulle)
+    _inscrire(c)
+    with _admin() as a:      # compte créé avec l'accord d'avant la mémoire
+        a.execute("UPDATE assistant.promoteurs SET accord_version = '2026-11-29' WHERE id = "
+                  "(SELECT max(id) FROM assistant.promoteurs)")
+    _envoyer(c, _conversation(c), "Je cherche un lot à Gabès", [_outil("chercher_lots", gouvernorat="Gabès")])
+    compte = c.get("/etat").json()["compte"]
+    assert compte["memoire"] is False and compte["accord_a_jour"] is False
+    _envoyer(c, _conversation(c), "bonjour")
+    assert getattr(bulle["bancs"][-1], "memoire", "") == ""
+    assert c.get("/memoire").json() == {"active": False, "memoire": None}
+
+    assert c.post("/accord", json={"accord_version": "2026-11-29"}, headers=H).json()["detail"]["code"] == "accord_requis"
+    r = c.post("/accord", json={"accord_version": accord()["version"]}, headers=H)
+    assert r.status_code == 200 and r.json()["compte"]["memoire"] is True and r.json()["compte"]["accord_a_jour"]
+    _envoyer(c, _conversation(c), "bonjour")
+    assert "Gabès" in bulle["bancs"][-1].memoire
+    assert _client(bulle).post("/accord", json={"accord_version": accord()["version"]}, headers=H).status_code == 401
+
+
+def test_conversation_longue_affiche_et_reprend_les_derniers_messages(bulle):
+    c = _client(bulle)
+    cid = _conversation(c)
+    _envoyer(c, cid, "premier")
+    with _admin() as a:
+        a.execute("INSERT INTO assistant.conversation_messages (conversation_id, role, texte) "
+                  "SELECT %s, CASE WHEN i %% 2 = 1 THEN 'utilisateur' ELSE 'dalila' END, 'message ' || i "
+                  "FROM generate_series(1, 210) i", (cid,))
+    textes = [m["texte"] for m in c.get(f"/conversations/{cid}").json()["messages"]]
+    assert len(textes) == 200 and textes[-1] == "message 210" and "premier" not in textes

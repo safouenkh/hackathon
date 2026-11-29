@@ -7,17 +7,19 @@ seulement). Une question à la fois par conversation.
 """
 from __future__ import annotations
 
+import logging
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from threading import Lock
-from typing import Any
+from typing import Any, Callable
 
 from app.admin import parametres as params
 from app.banc.gemini import Banc, creer_banc, moteur_pret
 from app.banc.sources import points_a_confirmer, sources_du_tour
 from app.config import get_settings
 
+log = logging.getLogger(__name__)
 MAX_EN_MEMOIRE = 100
 _agents: "OrderedDict[str, Banc]" = OrderedDict()
 _verrou = Lock()
@@ -53,15 +55,19 @@ def vider() -> None:
 
 
 def _reprendre(b: Banc, historique: list[dict]) -> None:
-    """Historique d'une conversation reprise depuis la base : questions (masquées) et réponses, sans les outils."""
+    """Historique d'une conversation reprise depuis la base : questions (masquées) et réponses, sans les outils.
+    Les réponses qui avaient passé le contrôle des chiffres gardent leurs balises et leurs nombres autorisés."""
     t = b.types
     for m in historique[-40:]:
         role = "user" if m["role"] == "utilisateur" else "model"
         b.historique.append(t.Content(role=role, parts=[t.Part.from_text(text=m["texte"])]))
-        b.noter(m["role"], m["texte"])          # réponses de carte réellement données (outil entretien)
+        # réponses de carte réellement données (outil entretien) ; réponses de Dalila contrôlées
+        b.noter(m["role"], m["texte"], verifie=m["role"] == "dalila" and m.get("controle_ok") is not False)
 
 
-def agent(conversation_id: str, historique: list[dict]) -> Banc:
+def agent(conversation_id: str, historique: list[dict], memoire: Callable[[], str] | None = None) -> Banc:
+    """`memoire` : appelée seulement à la création de l'agent (promoteur connecté qui l'a acceptée) ; une erreur
+    n'empêche jamais de répondre (l'agent part alors sans mémoire)."""
     s = params.effectifs(get_settings())        # choix de l'admin (moteur, modèle) par-dessus le .env
     manque = moteur_pret(s)
     if manque:
@@ -73,6 +79,11 @@ def agent(conversation_id: str, historique: list[dict]) -> Banc:
         b = creer_banc(s, journal=lambda _ligne: None)
         b.verrou = Lock()
         _reprendre(b, historique)
+        if memoire is not None:
+            try:
+                b.memoire = memoire() or ""
+            except Exception as exc:          # noqa: BLE001 - la mémoire est un plus, jamais une panne
+                log.warning("mémoire du promoteur indisponible (%s)", type(exc).__name__)
         _agents[conversation_id] = b
         while len(_agents) > MAX_EN_MEMOIRE:
             _agents.popitem(last=False)
@@ -89,8 +100,9 @@ def resume_appels(appels: list[dict]) -> list[dict]:
     return [{"outil": a["outil"], "arguments": a.get("arguments") or {}} for a in appels][:20]
 
 
-def poser(conversation_id: str, historique: list[dict], message: str) -> Tour:
-    b = agent(conversation_id, historique)
+def poser(conversation_id: str, historique: list[dict], message: str,
+          memoire: Callable[[], str] | None = None) -> Tour:
+    b = agent(conversation_id, historique, memoire)
     with b.verrou:
         debut = time.perf_counter()
         reponse = b.poser(message)

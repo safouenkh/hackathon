@@ -12,7 +12,9 @@ from app.config import get_settings
 from tests.test_bulle import FauxBanc, H, _client, _conversation, bulle  # noqa: F401  (fixture de la bulle)
 
 pytestmark = pytest.mark.usefixtures("base_disponible")
-EXPRESSION = "certificat foncier"                  # non reconnu le 29/11 (vérifié par services_afi)
+# Non reconnu le 29/11 (vérifié par services_afi). Expression PROPRE AU TEST : le nettoyage supprime ses candidats ;
+# avec « certificat foncier » (avant le 29/11 au soir), il effaçait aussi ce qu'avaient appris de vraies conversations.
+EXPRESSION = "bulletin cadastral"
 REFORMULATION = "attestation de situation foncière"     # reconnu : situation_fonciere
 
 

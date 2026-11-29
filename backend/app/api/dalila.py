@@ -46,6 +46,11 @@ def accord() -> dict:
     return json.loads(_ACCORD.read_text(encoding="utf-8"))
 
 
+def memoire_permise(version: str | None) -> bool:
+    """La mémoire du promoteur exige un accord accepté qui la mentionne (comptes.json, `memoire_versions`)."""
+    return bool(version) and version in accord().get("memoire_versions", [])
+
+
 # ---------- modèles ----------
 
 class Inscription(BaseModel):
@@ -65,6 +70,11 @@ class Connexion(BaseModel):
 class Message(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=500)          # F01 : 500 caractères au plus
+
+
+class Accord(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    accord_version: str = Field(min_length=4, max_length=40)
 
 
 class Avis(BaseModel):
@@ -147,7 +157,21 @@ def creer_app(origines: list[str]) -> FastAPI:
         return ecrire(lire)
 
     def compte_public(p: dict | None) -> dict | None:
-        return {"email": p["email"], "nom": p.get("nom_affiche")} if p else None
+        if not p:
+            return None
+        return {"email": p["email"], "nom": p.get("nom_affiche"), "memoire": memoire_permise(p.get("accord_version")),
+                "accord_a_jour": p.get("accord_version") == accord()["version"]}
+
+    def memoire_de(promoteur: dict | None, exclue: str | None):
+        """Fonction qui construit la mémoire de ce promoteur (None : pas de compte, ou accord sans mémoire)."""
+        if not promoteur or not memoire_permise(promoteur.get("accord_version")):
+            return None
+
+        def construire() -> str:
+            from app.conversation import memoire
+            with moteur().connect() as c, get_engine().connect() as lecture:
+                return memoire.construire(c, lecture, promoteur["id"], exclue)
+        return construire
 
     # ---------- état, comptes ----------
 
@@ -191,7 +215,8 @@ def creer_app(origines: list[str]) -> FastAPI:
         except repo.EmailDejaPris:
             raise HTTPException(status_code=409, detail={"code": "email_deja_inscrit"})
         q = qui(response, False, None, dalila_visiteur)
-        return connecter(response, {"id": pid, "email": email, "nom_affiche": corps.nom or None}, q.visiteur_id)
+        return connecter(response, {"id": pid, "email": email, "nom_affiche": corps.nom or None,
+                                    "accord_version": corps.accord_version}, q.visiteur_id)
 
     @sous.post("/connexion")
     def connexion(corps: Connexion, request: Request, response: Response,
@@ -216,6 +241,37 @@ def creer_app(origines: list[str]) -> FastAPI:
             ecrire(lambda c: repo.fermer_session(c, securite.empreinte_jeton(dalila_session)))
         response.delete_cookie(COOKIE_SESSION, path=CHEMIN_COOKIES)
         return {"ok": True}
+
+    # ---------- mémoire du promoteur (cahier F03, cas 10 ; migration 0021) ----------
+
+    def promoteur_requis(response: Response, dalila_session: str | None) -> dict:
+        q = qui(response, False, dalila_session, None)
+        if q.promoteur is None:
+            raise HTTPException(status_code=401, detail={"code": "compte_requis"})
+        return q.promoteur
+
+    @sous.post("/accord")
+    def accepter_accord(corps: Accord, response: Response, dalila_session: Annotated[str | None, Cookie()] = None) -> dict:
+        """Un compte existant accepte le texte actuel (par exemple celui qui ajoute la mémoire)."""
+        p = promoteur_requis(response, dalila_session)
+        if corps.accord_version != accord()["version"]:
+            raise HTTPException(status_code=422, detail={"code": "accord_requis"})
+        ecrire(lambda c: repo.accepter_accord(c, p["id"], corps.accord_version))
+        return {"compte": compte_public(p | {"accord_version": corps.accord_version})}
+
+    @sous.get("/memoire")
+    def lire_memoire(response: Response, dalila_session: Annotated[str | None, Cookie()] = None) -> dict:
+        """« Ce que Dalila retient de moi » : le texte exact joint au modèle au début d'une nouvelle conversation."""
+        p = promoteur_requis(response, dalila_session)
+        construire = memoire_de(p, None)
+        if construire is None:
+            return {"active": False, "memoire": None}
+        try:
+            texte = construire()
+        except SQLAlchemyError as exc:
+            log.warning("bulle : mémoire, erreur de base %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail={"code": "base_indisponible"})
+        return {"active": True, "memoire": texte or None}
 
     # ---------- conversations ----------
 
@@ -251,7 +307,8 @@ def creer_app(origines: list[str]) -> FastAPI:
             raise HTTPException(status_code=404, detail={"code": "conversation_introuvable"})
         from app.banc.sources import sources_affichables
         conv, msgs = charger(cid, qui(response, False, dalila_session, dalila_visiteur))
-        return {"conversation": conv, "messages": [m | {"sources": sources_affichables(m.get("sources"))} for m in msgs]}
+        return {"conversation": conv, "messages": [{k: v for k, v in m.items() if k != "controle_ok"}
+                                                   | {"sources": sources_affichables(m.get("sources"))} for m in msgs]}
 
     @sous.post("/conversations/{cid}/messages")
     def envoyer(cid: str, corps: Message, request: Request, response: Response,
@@ -268,7 +325,7 @@ def creer_app(origines: list[str]) -> FastAPI:
             raise HTTPException(status_code=429, detail={"code": "trop_de_messages"})
         limite_messages.echec(*cles)
         try:
-            tour = agent.poser(cid, historique, corps.message)
+            tour = agent.poser(cid, historique, corps.message, memoire=memoire_de(q.promoteur, cid))
         except agent.MoteurIndisponible as exc:
             raise HTTPException(status_code=503, detail={"code": exc.code})
         if tour.technique:

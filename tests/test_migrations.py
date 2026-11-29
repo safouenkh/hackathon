@@ -496,3 +496,17 @@ def test_role_gestion_cree_et_publie_un_brouillon_sans_toucher_au_publie(conn):
         conn.execute("ROLLBACK TO SAVEPOINT s")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):                     # aucun droit de modifier un élément
         conn.execute("UPDATE assistant.parcours_elements SET texte = 'x' WHERE id = %s", (e,))
+
+
+# ---------- 0021 : mémoire du promoteur, acceptation d'un nouvel accord ----------
+
+def test_0021_backend_public_enregistre_seulement_l_accord_accepte(conn):
+    conn.execute("SET ROLE assistant_ecriture")
+    conn.execute("UPDATE assistant.promoteurs SET accord_version = 'v2', accord_le = now() WHERE id = -1")
+    for requete in ("UPDATE assistant.promoteurs SET email = 'x@y.tn' WHERE id = -1",
+                    "UPDATE assistant.promoteurs SET actif = true WHERE id = -1",
+                    "UPDATE assistant.promoteurs SET mot_de_passe = 'x' WHERE id = -1"):
+        conn.execute("SAVEPOINT s")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(requete)
+        conn.execute("ROLLBACK TO SAVEPOINT s")

@@ -1028,12 +1028,12 @@ def conversation_admin(c: Connection, conversation_id: str) -> dict | None:
     if r is None:
         return None
     d = dict(r)
-    d["messages"] = [dict(m) for m in c.execute(text(
-        "SELECT m.id, m.role, m.texte, m.langue, m.donnees_masquees, m.outils, m.sources, m.a_confirmer, m.controle_ok, "
-        "m.duree_ms, m.modele, m.cree_le, a.valeur AS avis, a.raison AS avis_raison, a.commentaire AS avis_commentaire, "
-        "a.modifie_le AS avis_le FROM assistant.conversation_messages m "
+    d["messages"] = [dict(m) for m in c.execute(text(       # les 400 derniers, dans l'ordre
+        "SELECT * FROM (SELECT m.id, m.role, m.texte, m.langue, m.donnees_masquees, m.outils, m.sources, m.a_confirmer, "
+        "m.controle_ok, m.duree_ms, m.modele, m.cree_le, a.valeur AS avis, a.raison AS avis_raison, "
+        "a.commentaire AS avis_commentaire, a.modifie_le AS avis_le FROM assistant.conversation_messages m "
         "LEFT JOIN assistant.avis_reponses a ON a.message_id = m.id "
-        "WHERE m.conversation_id = CAST(:i AS uuid) ORDER BY m.id LIMIT 400"),
+        "WHERE m.conversation_id = CAST(:i AS uuid) ORDER BY m.id DESC LIMIT 400) d ORDER BY id"),
         {"i": conversation_id}).mappings()]
     d["profil"] = profil_du_besoin([m["outils"] for m in d["messages"] if m["role"] == "utilisateur"])
     # Faits : questions notées comme besoins non couverts (outil noter_besoin), sans modèle
