@@ -12,6 +12,14 @@ Ce dépôt ne contient **ni clé, ni donnée personnelle, ni dump AFI**. Le dump
 
 ## Installation
 
+Le site de démonstration (`AFI-site/`) et le service de voix (`Dalila_Language/`) sont des dépôts à part, liés ici
+comme sous-modules Git. Pour tout récupérer :
+
+```powershell
+git clone --recurse-submodules https://github.com/safouenkh/hackathon.git
+# dépôt déjà cloné : git submodule update --init
+```
+
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
@@ -179,10 +187,11 @@ Ouvrir `http://127.0.0.1:8000/admin`. En local sans HTTPS, lancer l'API avec `AD
 La reconnaissance vocale, la lecture à voix haute et la détection de la langue viennent du dépôt
 [Dalila_Language](https://github.com/mohamedyassineabdi/Dalila_Language). Ce service tourne **à part**, dans
 son propre environnement Python 3.11 : ses dépendances (`transformers<5`) ne sont pas compatibles avec
-FlagEmbedding, et son code n'a pas de licence déclarée, donc il n'est pas copié ici.
+FlagEmbedding, et son code n'a pas de licence déclarée : il n'est pas copié ici, seulement lié comme sous-module
+(dossier `Dalila_Language/`).
 
 ```powershell
-cd ..\Dalila_Language
+cd Dalila_Language
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-neural-tts.txt
 $env:DALILA_PREPARE_MODELS = '1'

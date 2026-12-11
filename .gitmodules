@@ -1,0 +1,8 @@
+[submodule "AFI-site"]
+	path = AFI-site
+	url = https://github.com/safouenkh/AFI-.git
+	branch = feat/dalila-bulle
+[submodule "Dalila_Language"]
+	path = Dalila_Language
+	url = https://github.com/mohamedyassineabdi/Dalila_Language.git
+	branch = main

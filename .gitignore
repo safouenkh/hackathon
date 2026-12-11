@@ -38,3 +38,6 @@ __pycache__/
 .idea/
 # Logo officiel copié depuis le PDF de l'AFI (scripts.extraire_logo)
 /frontend/public/afi/
+
+# Cache du compilateur TypeScript
+*.tsbuildinfo
