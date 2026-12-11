@@ -125,6 +125,25 @@ def est_arabizi(texte: str) -> bool:
     return _part_arabe(texte) < 0.5 and len(_ARABIZI.findall(texte)) >= 1
 
 
+# Message qui n'est qu'une salutation (éventuellement suivie de « Dalila ») : sa langue se lit dans le mot lui-même,
+# le service la devine mal (« hi » classé français, 29/11).
+_SALUTATIONS = {
+    "en": r"hi|hello|hey|good (?:morning|afternoon|evening)",
+    "fr": r"bonjour|bonsoir|salut|coucou",
+    "aeb": r"3?aslema|salem|slm|salam|ahla|marhba",
+    "ar": r"مرحبا|مرحبًا|أهلا|اهلا|أهلاً|سلام|السلام عليكم|صباح الخير|مساء الخير",
+}
+
+
+def salutation(texte: str) -> str | None:
+    """Code de langue d'un message qui n'est qu'une salutation ; None dès qu'il demande autre chose."""
+    nu = " ".join(re.sub(r"[^\w\s]", " ", texte or "").lower().split())
+    for code, mots in _SALUTATIONS.items():
+        if re.fullmatch(rf"(?:{mots})(?: (?:dalila|دليلة))?", nu):
+            return code
+    return None
+
+
 def consigne_langue(texte: str, service: bool = True) -> tuple[str | None, str]:
     """(code, consigne) pour que la réponse suive la langue ET l'écriture du message (BF3).
 
@@ -133,8 +152,9 @@ def consigne_langue(texte: str, service: bool = True) -> tuple[str | None, str]:
     """
     arabe = _part_arabe(texte) >= 0.5
     arabizi = est_arabizi(texte)
-    code = None
-    if service:
+    code = salutation(texte)
+    arabizi = arabizi or code == "aeb"
+    if code is None and service:
         try:
             code = detecter(texte).code
         except ServiceLangueIndisponible:

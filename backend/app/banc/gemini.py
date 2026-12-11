@@ -491,6 +491,8 @@ class Banc:
         masque = masquer(question)
         question, self.question_masquee, self.donnees_masquees = masque.texte, masque.texte, masque.types
         corrections = 1          # une seule demande de correction par question (borne le coût)
+        sans_carte = None        # (réponse, nombre d'appels) au moment où une carte a été demandée
+        from app.langue.client import salutation
         self._langue(question)
         self.noter("utilisateur", question)
         parties = [t.Part.from_text(text=question)]
@@ -553,15 +555,21 @@ class Banc:
                             text=f"Tu as écrit l'appel de l'outil {ecrits[0]} dans le texte : appelle-le vraiment "
                                  "(function call), puis réponds. N'écris jamais un appel d'outil dans la réponse.")]))
                         continue
-                if corrections and not self.carte and demande_plusieurs_infos(texte):
+                if corrections and not self.carte and demande_plusieurs_infos(texte) and not salutation(question):
                     # Cas réel du 29/11 (« I am a german investor ») : 4 questions écrites dans le texte, sans carte.
                     corrections -= 1
+                    sans_carte = (texte, len(self.dernier_tour))
                     self.journal("  !! plusieurs informations demandées sans carte -> correction demandée")
                     self.historique.append(t.Content(role="user", parts=[t.Part.from_text(text=(
                         "Ta réponse demande plusieurs informations dans le texte. Pose-les par une carte : appelle "
                         "entretien si l'investisseur se présente ou veut être guidé pour son projet, sinon "
                         "poser_questions. La carte s'affiche seule : écris ensuite UNE phrase."))]))
                     continue
+                if (sans_carte and not self.carte and len(self.dernier_tour) == sans_carte[1]
+                        and "[[CHOIX:" not in texte):
+                    # Cas réel du 29/11 : après la demande de carte, le modèle promet des questions sans appeler
+                    # d'outil. La première réponse, qui les pose dans le texte, vaut mieux qu'une promesse vide.
+                    texte = sans_carte[0]
                 if corrections:
                     defauts = self.controler(question, texte)
                     if not defauts["ok"]:

@@ -156,6 +156,38 @@ def test_plusieurs_informations_demandees_en_texte():
     assert not demande_plusieurs_infos("Commençons.\n\n[[QUESTION:a|texte|Activité ?||]]\n[[QUESTION:b|texte|Surface ?||]]")
 
 
+def _banc_aux_textes(*reponses: str):
+    from app.banc.gemini import Banc
+    client = _FauxClient([_reponse(genai_types.Part.from_text(text=r)) for r in reponses])
+    return Banc(client, "faux", journal=lambda _l: None)
+
+
+def test_une_salutation_ne_force_pas_de_carte():
+    """Cas réel du 29/11 (« hi ») : la réponse de bienvenue était remplacée par la promesse de questions absentes."""
+    accueil = "Hello! How can I help you? Are you looking for a plot, or for an AFI service?"
+    assert _banc_aux_textes(accueil).poser("hi") == accueil
+
+
+def test_carte_promise_mais_absente_la_premiere_reponse_est_rendue():
+    promesse = "Je vous invite à répondre aux questions ci-dessous."
+    r = _banc_aux_textes(ALLEMAND, promesse).poser("I am a german investor")
+    assert r == ALLEMAND
+
+
+@pytest.mark.parametrize("texte,code", [("hi", "en"), ("Hello Dalila!", "en"), ("bonjour", "fr"), ("Salut 👋", "fr"),
+                                        ("aslema", "aeb"), ("السلام عليكم", "ar")])
+def test_une_salutation_garde_sa_langue(texte, code):
+    from app.langue.client import consigne_langue, salutation
+    assert salutation(texte) == code
+    assert consigne_langue(texte, service=False)[0] == code
+
+
+@pytest.mark.parametrize("texte", ["hi, I need a plot in Sfax", "bonjour je veux investir", "salem n7eb terrain", "his"])
+def test_une_demande_n_est_pas_une_simple_salutation(texte):
+    from app.langue.client import salutation
+    assert salutation(texte) is None
+
+
 def test_banc_demande_une_carte_au_lieu_de_questions_en_texte():
     genai_types = pytest.importorskip("google.genai.types")
     from app.banc.gemini import Banc
