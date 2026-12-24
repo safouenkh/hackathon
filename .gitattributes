@@ -4,3 +4,5 @@ afi-services-markdown/data/documents/pages/*.html -text
 migrations/*.sql text eol=lf
 # Pages des organismes : le SHA-256 du texte identifie la version importée -> LF partout.
 sources-organismes/md/*.md text eol=lf
+# Script Windows lancé par double-clic : fins de ligne CRLF, même dans une archive ZIP.
+reinstallation/*.bat text eol=crlf
